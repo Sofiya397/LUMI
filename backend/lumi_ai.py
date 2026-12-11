@@ -128,7 +128,7 @@ def share_profile(user_id: int):
     if not has_consent(user_id, "ai_profile_sharing"):
         log_event(user_id, "profile_shared", "skin_profile", "denied",
                   consumer=CONSUMER, reason="немає згоди ai_profile_sharing")
-        raise HTTPException(status_code=403, detail="Потрібна згода на передачу профілю в LUMI AI")
+        raise HTTPException(status_code=403, detail="Потрібна згода на передачу профілю в LUMI AI. Надайте її: POST /consents з {\"type\": \"ai_profile_sharing\", \"granted\": true} або при реєстрації consent_ai_profile_sharing: true",)
 
     # 3. Профіль з відповідей опитування
     profile = get_skin_profile(user_id)
