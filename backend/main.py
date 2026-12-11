@@ -49,6 +49,7 @@ class UserCreate(BaseModel):
     username: str = Field(min_length=1, max_length=50)
     email: EmailStr
     password: str = Field(min_length=6)
+    consent_data_processing: bool = True
 
     @field_validator("password")
     @classmethod
@@ -83,6 +84,9 @@ def read_root():
 
 @app.post("/register")
 def register_user(user: UserCreate):
+    if not user.consent_data_processing:
+        raise HTTPException(status_code=400, detail="Потрібна згода на обробку персональних даних")
+
     conn = get_connection()
     cursor = conn.cursor()
 
@@ -91,17 +95,22 @@ def register_user(user: UserCreate):
             INSERT INTO users (username, email, password_hash)
             VALUES (?, ?, ?)
         ''', (user.username, user.email.lower(), hash_password(user.password)))
+        user_id = cursor.lastrowid
+        cursor.execute(
+            "INSERT INTO consents (user_id, type, granted) VALUES (?, 'data_processing', 1)",
+            (user_id,),
+        )
         conn.commit()
-        log_event(cursor.lastrowid, "register", "account", "success", conn=conn)
-
-        return {"message": "Користувача успішно створено!", "user_id": cursor.lastrowid}
 
     except sqlite3.IntegrityError:
-        log_event(None, "register", "account", "denied", reason="email вже існує", conn=conn)
         raise HTTPException(status_code=400, detail="Користувач з таким email вже існує")
 
     finally:
         conn.close()
+
+    log_event(user_id, "register", "account", "success")
+    log_event(user_id, "consent_granted", "consents", "success")
+    return {"message": "Користувача успішно створено!", "user_id": user_id}
 
 @app.post("/login")
 def login_user(data: UserLogin):

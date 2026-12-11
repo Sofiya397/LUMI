@@ -15,6 +15,7 @@ from pydantic import BaseModel, EmailStr
 
 from database import get_connection
 from security import hash_password
+from audit import log_event
 
 router = APIRouter(prefix="/auth", tags=["OAuth (імітація)"])
 
@@ -104,8 +105,15 @@ def oauth_register(provider: str, data: TokenRequest):
             "INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)",
             (username, claims["email"], hash_password(secrets.token_urlsafe(16))),
         )
+        user_id = cursor.lastrowid
+        conn.execute(
+            "INSERT INTO consents (user_id, type, granted) VALUES (?, 'data_processing', 1)",
+            (user_id,),
+        )
         conn.commit()
-        return {"message": "Користувача успішно створено!", "user_id": cursor.lastrowid}
+        log_event(user_id, "register", "account", "success")
+        log_event(user_id, "consent_granted", "consents", "success")
+        return {"message": "Користувача успішно створено!", "user_id": user_id}
     except sqlite3.IntegrityError:
         raise HTTPException(status_code=400, detail="Користувач з таким email вже існує")
     finally:
