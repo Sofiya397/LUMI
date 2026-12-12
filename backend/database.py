@@ -200,8 +200,33 @@ def init_db():
             ON consents (user_id, type, created_at)
     ''')
 
+    migrate(cursor)
+
     conn.commit()
     conn.close()
+
+
+def _columns(cursor, table):
+    return {row[1] for row in cursor.execute(f"PRAGMA table_info({table})")}
+
+
+def _add_column(cursor, table, column, definition):
+    """Додає колонку в наявну таблицю, якщо її ще немає (щоб не перестворювати чужі бази)."""
+    if column not in _columns(cursor, table):
+        cursor.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+
+def migrate(cursor):
+    """Зміни схеми для вже створених баз. Кожен крок можна запускати повторно."""
+    # #188: поля продукту для сторінок Scan, My Favourite, My Routine і адмін-панелі
+    _add_column(cursor, "products", "description", "TEXT")
+    _add_column(cursor, "products", "barcode", "VARCHAR(20)")
+    _add_column(cursor, "products", "price", "INTEGER")
+    _add_column(cursor, "products", "shop_url", "TEXT")
+    _add_column(cursor, "products", "image_url", "TEXT")
+    cursor.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_products_barcode ON products (barcode)"
+    )
 
 
 if __name__ == '__main__':
