@@ -22,6 +22,7 @@ from routine import router as routine_router
 from posts import UPLOAD_DIR, router as posts_router
 from settings import router as settings_router
 from contact import router as contact_router
+from ratings import router as ratings_router
 
 app = FastAPI(title="LUMI API", description="Backend для платформи догляду за шкірою LUMI")
 
@@ -45,6 +46,7 @@ app.include_router(routine_router)
 app.include_router(posts_router)
 app.include_router(settings_router)
 app.include_router(contact_router)
+app.include_router(ratings_router)
 
 # фото постів Share Profile
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)

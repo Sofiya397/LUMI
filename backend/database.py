@@ -297,6 +297,17 @@ def migrate(cursor):
         ("hanna.yarych.oi.2024@lpnu.ua",),
     )
 
+    # #283: оцінки застосунку (одна на користувача)
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS ratings (
+            user_id INTEGER PRIMARY KEY,
+            stars INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
+            review VARCHAR(30),
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+    ''')
+
 
 def _rebuild_audit_log_if_old(cursor):
     """У старих базах CHECK для action не знає нових дій. SQLite не змінює CHECK через ALTER,
