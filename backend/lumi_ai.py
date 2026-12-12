@@ -17,6 +17,13 @@ CONSUMER = "LUMI AI"
 CANDIDATES_LIMIT = 25
 
 router = APIRouter(prefix="/ai", tags=["LUMI AI"])
+main_router = APIRouter(prefix="/main", tags=["Main"])
+
+GENERAL_ADVICE = {
+    "title": "Почни з базового догляду",
+    "text": "Очищення, зволоження і щоденний SPF — основа здорової шкіри. "
+            "Пройди опитування LUMI, щоб отримувати персональні поради щодня.",
+}
 
 # Ключові слова для попереднього відбору кандидатів (поле effects у каталозі англійською)
 SKIN_TYPE_KEYWORDS = {
@@ -145,3 +152,97 @@ def share_profile(user_id: int):
         "analysis": str(result["analysis"])[:600],
         "top_products": top,
     }
+
+
+# ---------- #179: порада дня на головній ----------
+from datetime import date, datetime
+
+
+def _init_advice_cache():
+    conn = get_connection()
+    try:
+        conn.execute('''
+            CREATE TABLE IF NOT EXISTS ai_daily_advice (
+                user_id INTEGER NOT NULL,
+                advice_date DATE NOT NULL,
+                title TEXT NOT NULL,
+                text TEXT NOT NULL,
+                PRIMARY KEY (user_id, advice_date),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        ''')
+        conn.commit()
+    finally:
+        conn.close()
+
+
+_init_advice_cache()
+
+
+def _time_of_day() -> str:
+    hour = datetime.now().hour
+    if hour < 12:
+        return "ранок"
+    if hour < 18:
+        return "день"
+    return "вечір"
+
+
+def _user_routine(user_id: int) -> list[dict]:
+    """Улюблені продукти як рутина; якщо таблиці ще немає — порожній список."""
+    conn = get_connection()
+    try:
+        rows = conn.execute('''
+            SELECT p.brand, p.name, p.category
+            FROM favorite_products f JOIN products p ON p.id = f.product_id
+            WHERE f.user_id = ?
+        ''', (user_id,)).fetchall()
+        return [dict(r) for r in rows]
+    except Exception:
+        return []
+    finally:
+        conn.close()
+
+
+@router.get("/advice")
+@main_router.get("/advice")
+def daily_advice(user_id: int | None = None):
+    """Порада дня (#179, #93): раз на день, кешується. Без user_id — загальна порада без AI."""
+    today = date.today().isoformat()
+    if user_id is None:
+        return {"date": today, **GENERAL_ADVICE, "cached": False, "general": True}
+    profile = _checked_profile(user_id)
+
+    conn = get_connection()
+    try:
+        cached = conn.execute(
+            "SELECT title, text FROM ai_daily_advice WHERE user_id = ? AND advice_date = ?",
+            (user_id, today),
+        ).fetchone()
+    finally:
+        conn.close()
+    if cached:
+        return {"date": today, "title": cached["title"], "text": cached["text"], "cached": True}
+
+    result = ask_lumi_ai(user_id, "daily_advice", {
+        "profile": profile,
+        "routine": _user_routine(user_id),
+        "time_of_day": _time_of_day(),
+        "date": today,
+    })
+    title = str(result.get("title", "")).strip()[:60]
+    text = str(result.get("text", "")).strip()[:300]
+    if not title or not text:
+        raise HTTPException(status_code=503, detail="LUMI AI тимчасово недоступний")
+
+    conn = get_connection()
+    try:
+        conn.execute(
+            "INSERT OR REPLACE INTO ai_daily_advice (user_id, advice_date, title, text) VALUES (?, ?, ?, ?)",
+            (user_id, today, title, text),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {"date": today, "title": title, "text": text, "cached": False}
