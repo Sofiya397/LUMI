@@ -102,8 +102,8 @@ def oauth_register(provider: str, data: TokenRequest):
     try:
         # Пароля від Google немає, тому зберігаємо хеш випадкового рядка.
         cursor = conn.execute(
-            "INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)",
-            (username, claims["email"], hash_password(secrets.token_urlsafe(16))),
+            "INSERT INTO users (username, email, password_hash, auth_provider) VALUES (?, ?, ?, ?)",
+            (username, claims["email"], hash_password(secrets.token_urlsafe(16)), provider),
         )
         user_id = cursor.lastrowid
         conn.execute(

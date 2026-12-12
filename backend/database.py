@@ -34,7 +34,8 @@ def init_db():
             actor_id INTEGER,
             action VARCHAR(50) NOT NULL
                 CHECK (action IN ('register', 'login', 'consent_granted', 'consent_revoked',
-                                  'quiz_saved', 'profile_shared', 'audit_viewed', 'user_deleted')),
+                                  'quiz_saved', 'profile_shared', 'audit_viewed', 'user_deleted',
+                                  'profile_updated', 'password_changed')),
             dataset VARCHAR(50) NOT NULL
                 CHECK (dataset IN ('account', 'quiz_answers', 'skin_profile', 'consents', 'audit_log')),
             consumer VARCHAR(50),
@@ -257,6 +258,40 @@ def migrate(cursor):
         )
     ''')
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_posts_created ON posts (created_at)")
+
+    # #237: як створено акаунт (email / google / apple) і нові дії журналу аудиту
+    _add_column(cursor, "users", "auth_provider", "VARCHAR(20) NOT NULL DEFAULT 'email'")
+    _rebuild_audit_log_if_old(cursor)
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS user_settings (
+            user_id INTEGER PRIMARY KEY,
+            theme VARCHAR(10) NOT NULL DEFAULT 'system' CHECK (theme IN ('light', 'dark', 'system')),
+            language VARCHAR(5) NOT NULL DEFAULT 'uk' CHECK (language IN ('uk', 'en')),
+            reminders_enabled BOOLEAN NOT NULL DEFAULT 0,
+            morning_time VARCHAR(5) NOT NULL DEFAULT '08:00',
+            evening_time VARCHAR(5) NOT NULL DEFAULT '21:00',
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+    ''')
+
+
+def _rebuild_audit_log_if_old(cursor):
+    """У старих базах CHECK для action не знає нових дій. SQLite не змінює CHECK через ALTER,
+    тому таблицю перестворюємо з тими самими записами."""
+    sql = cursor.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'audit_log'"
+    ).fetchone()[0]
+    if "password_changed" in sql:
+        return
+    new_sql = sql.replace(
+        "'audit_viewed', 'user_deleted')",
+        "'audit_viewed', 'user_deleted',\n                                  'profile_updated', 'password_changed')",
+    ).replace("audit_log (", "audit_log_new (", 1)
+    cursor.execute(new_sql)
+    cursor.execute("INSERT INTO audit_log_new SELECT * FROM audit_log")
+    cursor.execute("DROP TABLE audit_log")
+    cursor.execute("ALTER TABLE audit_log_new RENAME TO audit_log")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log (created_at)")
 
 
 if __name__ == '__main__':
