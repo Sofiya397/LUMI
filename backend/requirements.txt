@@ -9,3 +9,7 @@ PyJWT>=2.8
 cryptography>=42
 jsonschema>=4.0
 python-multipart>=0.0.9
+
+# для тестів
+pytest>=8.0
+httpx>=0.27

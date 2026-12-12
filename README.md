@@ -31,6 +31,13 @@ uvicorn main:app --reload
 - API: http://127.0.0.1:8000
 - Swagger (усі ендпоінти): http://127.0.0.1:8000/docs
 
+Тести (працюють на окремій тимчасовій базі, `skincode.db` не змінюють):
+
+```bash
+cd backend
+python3 -m pytest tests -v
+```
+
 > Якщо на macOS не встановлюється `cryptography`:
 > `pip install --only-binary=cryptography "cryptography>=42"`, потім знову `pip install -r requirements.txt`.
 
@@ -73,6 +80,13 @@ npm run dev
 | GET | `/consents/history?user_id=` | історія змін згод |
 | POST | `/ai/share-profile?user_id=` | передача профілю в LUMI AI (UC-07) |
 | GET | `/admin/users?user_id=` | список користувачів (лише admin) |
+| GET / POST | `/main/routine/today?user_id=`, `/main/routine/check?user_id=` | рутина на сьогодні і відмітки кроків |
+| GET / POST / DELETE | `/favourites?user_id=`, `/favourites/{product_id}?user_id=` | улюблені засоби |
+| GET / POST / DELETE | `/posts?page=&limit=`, `/posts?user_id=`, `/posts/{id}?user_id=` | стрічка і пости Share Profile |
+| PUT | `/users/me?user_id=`, `/users/me/password?user_id=` | зміна профілю і пароля |
+| GET / PUT | `/users/me/settings?user_id=` | тема, мова, нагадування |
+| POST / GET | `/contact`, `/settings/support-email` | звернення в підтримку, email підтримки |
+| POST / GET | `/ratings?user_id=`, `/ratings/me?user_id=` | оцінка застосунку |
 
 ## Структура бекенду
 
@@ -89,7 +103,15 @@ npm run dev
 | `skin_profile.py`, `schemas/` | профіль шкіри та JSON Schema |
 | `lumi_ai.py` | передача профілю в LUMI AI (mock) |
 | `create_admin.py` | створення демо-адміна |
-| `import_csv.py` | імпорт каталогу засобів |
+| `import_csv.py` | імпорт каталогу засобів, категорії, демо-штрихкоди і ціни |
+| `common.py` | спільна перевірка «користувач існує» |
+| `routine.py` | My Today Routine |
+| `favourites.py` | улюблені засоби і `is_safe` |
+| `posts.py` | Share Profile (фото в `backend/uploads/posts`) |
+| `settings.py` | Settings: профіль, пароль, налаштування |
+| `contact.py` | Contact Us |
+| `ratings.py` | Rate Us |
+| `tests/` | автотести pytest |
 
 ## Документація
 
