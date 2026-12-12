@@ -59,6 +59,19 @@ REGISTER_FIELD_ERRORS = {
     "password": "Пароль — мінімум 6 символів",
 }
 
+# Тексти помилок для полів сторінок Settings, Contact Us, Rate Us
+PAGE_FIELD_ERRORS = {
+    "new_password": "Пароль — мінімум 6 символів",
+    "theme": "Тема: light, dark або system",
+    "language": "Мова: uk або en",
+    "morning_time": "Час у форматі ГГ:ХХ, наприклад 08:30",
+    "evening_time": "Час у форматі ГГ:ХХ, наприклад 21:00",
+    "subject": "Тема — від 1 до 30 символів",
+    "message": "Повідомлення — від 1 до 100 символів",
+    "stars": "Оцінка — від 1 до 5 зірок",
+    "review": "Відгук — до 30 символів",
+}
+
 
 class UserCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
@@ -87,10 +100,10 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
         field = str(error["loc"][-1])
         if field in errors:
             continue
-        if field == "password" and "занадто довгий" in error.get("msg", ""):
+        if field in ("password", "new_password") and "занадто довгий" in error.get("msg", ""):
             errors[field] = "Пароль занадто довгий"
         else:
-            errors[field] = REGISTER_FIELD_ERRORS.get(field, "Некоректне значення")
+            errors[field] = REGISTER_FIELD_ERRORS.get(field) or PAGE_FIELD_ERRORS.get(field, "Некоректне значення")
     return JSONResponse(status_code=422, content={"detail": errors})
 
 
