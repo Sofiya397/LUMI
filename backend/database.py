@@ -231,6 +231,18 @@ def migrate(cursor):
     # #211, #267: коли засіб додано в улюблені (для сортування від нових)
     _add_column(cursor, "favorite_products", "added_at", "DATETIME")
 
+    # #99: відмітки кроків рутини на сьогодні
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS routine_checks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            step_id VARCHAR(50) NOT NULL,
+            date DATE NOT NULL,
+            UNIQUE(user_id, step_id, date),
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+    ''')
+
 
 if __name__ == '__main__':
     init_db()

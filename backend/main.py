@@ -17,6 +17,7 @@ from roles import router as roles_router
 from consents import router as consents_router
 from lumi_ai import router as lumi_ai_router
 from favourites import router as favourites_router
+from routine import router as routine_router
 
 app = FastAPI(title="LUMI API", description="Backend для платформи догляду за шкірою LUMI")
 
@@ -36,6 +37,7 @@ app.include_router(consents_router)
 app.include_router(audit_router)
 app.include_router(lumi_ai_router)
 app.include_router(favourites_router)
+app.include_router(routine_router)
 
 # Тексти помилок для полів реєстрації
 REGISTER_FIELD_ERRORS = {
@@ -170,14 +172,17 @@ def get_streak(user_id: int):
             raise HTTPException(status_code=404, detail="Користувача не знайдено")
 
         # дні, коли користувач відмітив хоча б один крок догляду
+        # (старі відмітки daily_logs і відмітки My Today Routine з routine_checks, #99)
         cursor.execute('''
-            SELECT DISTINCT log_date FROM daily_logs
+            SELECT log_date FROM daily_logs
             WHERE user_id = ? AND (
                 morning_cleanser = 1 OR morning_moisturizer = 1 OR morning_spf = 1 OR
                 evening_cleanser = 1 OR evening_moisturizer = 1
             )
-            ORDER BY log_date DESC
-        ''', (user_id,))
+            UNION
+            SELECT date FROM routine_checks WHERE user_id = ?
+            ORDER BY 1 DESC
+        ''', (user_id, user_id))
         days = [date.fromisoformat(row[0]) for row in cursor.fetchall()]
     finally:
         conn.close()
