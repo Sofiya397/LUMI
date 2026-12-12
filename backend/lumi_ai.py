@@ -404,3 +404,88 @@ async def recognize_product(user_id: int, file: UploadFile = File(...)):
         raise HTTPException(status_code=404, detail=NOT_FOUND_TEXT)
     return {"recognized": {"brand": result.get("brand"), "name": result.get("name")},
             "product": product}
+
+
+# ---------- #182, #214: персональні рекомендації ----------
+recommendations_router = APIRouter(tags=["Recommendations"])
+
+
+def _init_recommendations_cache():
+    conn = get_connection()
+    try:
+        conn.execute('''
+            CREATE TABLE IF NOT EXISTS ai_recommendations (
+                user_id INTEGER PRIMARY KEY,
+                quiz_version TEXT NOT NULL,
+                result TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        ''')
+        conn.commit()
+    finally:
+        conn.close()
+
+
+_init_recommendations_cache()
+
+
+@recommendations_router.get("/recommendations")
+def personal_recommendations(user_id: int):
+    """До 3 рекомендацій для окремих випадків; кеш до нового проходження опитування."""
+    profile = _checked_profile(user_id)
+    version = _quiz_version(user_id)
+
+    conn = get_connection()
+    try:
+        cached = conn.execute(
+            "SELECT quiz_version, result FROM ai_recommendations WHERE user_id = ?", (user_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+    if cached and cached["quiz_version"] == version:
+        return {**_json.loads(cached["result"]), "cached": True}
+
+    favourites = _user_routine(user_id)
+    candidates = _candidates(profile)
+    by_id = {p["id"]: p for p in candidates}
+    prompt_products = [
+        {"id": p["id"], "brand": p["brand"], "name": p["name"], "category": p["category"],
+         "effects": (p["effects"] or "")[:150], "price": p["price"]}
+        for p in candidates
+    ]
+    result = ask_lumi_ai(user_id, "personal_recommendations", {
+        "profile": profile, "favourites": favourites, "products": prompt_products,
+    })
+
+    recommendations = []
+    for item in result.get("recommendations", [])[:3]:
+        if not isinstance(item, dict) or not item.get("case") or not item.get("advice"):
+            continue
+        products = []
+        for pid in item.get("products", []):
+            product = by_id.get(pid)
+            if product and len(products) < 2:
+                products.append({
+                    "id": product["id"], "brand": product["brand"], "name": product["name"],
+                    "price": product["price"], "shop_url": _shop_url(product),
+                })
+        recommendations.append({
+            "case": str(item["case"])[:100],
+            "advice": str(item["advice"])[:300],
+            "products": products,
+        })
+
+    if not recommendations:
+        raise HTTPException(status_code=503, detail="LUMI AI тимчасово недоступний")
+
+    data = {"recommendations": recommendations}
+    conn = get_connection()
+    try:
+        conn.execute(
+            "INSERT OR REPLACE INTO ai_recommendations (user_id, quiz_version, result) VALUES (?, ?, ?)",
+            (user_id, version, _json.dumps(data, ensure_ascii=False)),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return {**data, "cached": False}
