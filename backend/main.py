@@ -5,6 +5,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from database import get_connection, init_db
@@ -18,6 +19,7 @@ from consents import router as consents_router
 from lumi_ai import router as lumi_ai_router
 from favourites import router as favourites_router
 from routine import router as routine_router
+from posts import UPLOAD_DIR, router as posts_router
 
 app = FastAPI(title="LUMI API", description="Backend для платформи догляду за шкірою LUMI")
 
@@ -38,6 +40,11 @@ app.include_router(audit_router)
 app.include_router(lumi_ai_router)
 app.include_router(favourites_router)
 app.include_router(routine_router)
+app.include_router(posts_router)
+
+# фото постів Share Profile
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/uploads/posts", StaticFiles(directory=UPLOAD_DIR), name="post_photos")
 
 # Тексти помилок для полів реєстрації
 REGISTER_FIELD_ERRORS = {

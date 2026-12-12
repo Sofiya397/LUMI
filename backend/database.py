@@ -243,6 +243,21 @@ def migrate(cursor):
         )
     ''')
 
+    # #232: блокування користувача адміном (#300) і пости Share Profile
+    _add_column(cursor, "users", "is_blocked", "BOOLEAN NOT NULL DEFAULT 0")
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS posts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            image_url TEXT NOT NULL,
+            description VARCHAR(500),
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            is_deleted BOOLEAN NOT NULL DEFAULT 0,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+    ''')
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_posts_created ON posts (created_at)")
+
 
 if __name__ == '__main__':
     init_db()
