@@ -246,3 +246,101 @@ def daily_advice(user_id: int | None = None):
         conn.close()
 
     return {"date": today, "title": title, "text": text, "cached": False}
+
+
+
+# ---------- #180: безпечність продукту і рекомендація щодо використання ----------
+import json as _json
+
+
+def _init_safety_cache():
+    conn = get_connection()
+    try:
+        conn.execute('''
+            CREATE TABLE IF NOT EXISTS ai_product_safety (
+                user_id INTEGER NOT NULL,
+                product_id INTEGER NOT NULL,
+                quiz_version TEXT NOT NULL,
+                result TEXT NOT NULL,
+                PRIMARY KEY (user_id, product_id),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        ''')
+        conn.commit()
+    finally:
+        conn.close()
+
+
+_init_safety_cache()
+
+
+def _quiz_version(user_id: int) -> str:
+    """Коли користувач востаннє проходив опитування — змінюється після PUT /sendAnswers."""
+    conn = get_connection()
+    try:
+        row = conn.execute(
+            "SELECT updated_at FROM quiz_answers WHERE user_id = ?", (user_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+    return str(row["updated_at"]) if row else ""
+
+
+def product_safety(user_id: int, product_id: int) -> dict:
+    """is_safe / reasons / usage; кеш для пари користувач + продукт (#180)."""
+    conn = get_connection()
+    try:
+        product = conn.execute(
+            "SELECT id, brand, name, category, ingredients, effects, description "
+            "FROM products WHERE id = ?", (product_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+    if product is None:
+        raise HTTPException(status_code=404, detail="Продукт не знайдено")
+
+    profile = _checked_profile(user_id)
+    version = _quiz_version(user_id)
+
+    conn = get_connection()
+    try:
+        cached = conn.execute(
+            "SELECT quiz_version, result FROM ai_product_safety WHERE user_id = ? AND product_id = ?",
+            (user_id, product_id),
+        ).fetchone()
+    finally:
+        conn.close()
+    if cached and cached["quiz_version"] == version:
+        return {**_json.loads(cached["result"]), "cached": True}
+
+    product_data = {k: (str(product[k] or ""))[:1500] for k in
+                    ("brand", "name", "category", "ingredients", "effects", "description")}
+    result = ask_lumi_ai(user_id, "product_safety",
+                         {"profile": profile, "product": product_data})
+
+    if not isinstance(result.get("is_safe"), bool) or not str(result.get("usage", "")).strip():
+        raise HTTPException(status_code=503, detail="LUMI AI тимчасово недоступний")
+    reasons = [
+        {"ingredient": str(r.get("ingredient", ""))[:100],
+         "explanation": str(r.get("explanation", ""))[:300]}
+        for r in result.get("reasons", []) if isinstance(r, dict)
+    ]
+    data = {"product_id": product_id, "is_safe": result["is_safe"],
+            "reasons": reasons, "usage": str(result["usage"])[:500]}
+
+    conn = get_connection()
+    try:
+        conn.execute(
+            "INSERT OR REPLACE INTO ai_product_safety (user_id, product_id, quiz_version, result) "
+            "VALUES (?, ?, ?, ?)",
+            (user_id, product_id, version, _json.dumps(data, ensure_ascii=False)),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return {**data, "cached": False}
+
+
+@router.get("/products/{product_id}/safety")
+def product_safety_endpoint(product_id: int, user_id: int):
+    return product_safety(user_id, product_id)
