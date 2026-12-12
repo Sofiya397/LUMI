@@ -55,13 +55,17 @@ def render_prompt(name: str, data: dict) -> str:
     return Template(path.read_text(encoding="utf-8")).substitute(values)
 
 
-def run_prompt(name: str, data: dict) -> dict:
-    """Надсилає промт у LLM і повертає відповідь як dict (JSON)."""
+def run_prompt(name: str, data: dict, image: bytes | None = None,
+               mime_type: str | None = None) -> dict:
+    """Надсилає промт (і за потреби зображення) у LLM і повертає відповідь як dict (JSON)."""
     prompt = render_prompt(name, data)
+    contents = prompt
+    if image is not None:
+        contents = [prompt, types.Part.from_bytes(data=image, mime_type=mime_type)]
     try:
         response = _get_client().models.generate_content(
             model=MODEL,
-            contents=prompt,
+            contents=contents,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
                 temperature=0.4,
@@ -81,7 +85,8 @@ def run_prompt(name: str, data: dict) -> dict:
 
 
 def ask_lumi_ai(user_id: int, prompt_name: str, data: dict,
-                dataset: str = "skin_profile") -> dict:
+                dataset: str = "skin_profile", image: bytes | None = None,
+                mime_type: str | None = None) -> dict:
     """Головна точка входу для ендпоінтів: згода → LLM → журнал.
 
     У data передавати лише поля профілю, без email та імені.
@@ -96,7 +101,7 @@ def ask_lumi_ai(user_id: int, prompt_name: str, data: dict,
         )
 
     try:
-        result = run_prompt(prompt_name, data)
+        result = run_prompt(prompt_name, data, image=image, mime_type=mime_type)
     except AIUnavailable as error:
         log_event(user_id, "profile_shared", dataset, "error",
                   consumer=CONSUMER, reason=f"LUMI AI: {error}"[:255])

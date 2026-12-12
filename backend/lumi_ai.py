@@ -344,3 +344,63 @@ def product_safety(user_id: int, product_id: int) -> dict:
 @router.get("/products/{product_id}/safety")
 def product_safety_endpoint(product_id: int, user_id: int):
     return product_safety(user_id, product_id)
+
+
+# ---------- #181, #199: розпізнавання продукту за фото ----------
+from difflib import SequenceMatcher
+
+from fastapi import File, UploadFile
+
+products_router = APIRouter(prefix="/products", tags=["Products"])
+
+ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png"}
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+NOT_FOUND_TEXT = "Продукт не знайдено. Спробуй інше фото або штрих-код"
+
+
+def _find_product(brand: str, name: str):
+    """Шукає продукт у базі за брендом і найсхожішою назвою."""
+    brand, name = brand.strip().lower(), name.strip().lower()
+    if not name:
+        return None
+    conn = get_connection()
+    try:
+        rows = conn.execute(
+            "SELECT id, brand, name, category, price, shop_url, image_url FROM products "
+            "WHERE lower(brand) LIKE ? OR lower(name) LIKE ?",
+            (f"%{brand}%" if brand else "%", f"%{name.split()[0]}%"),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    best, best_score = None, 0.0
+    for row in rows:
+        score = SequenceMatcher(None, name, (row["name"] or "").lower()).ratio()
+        if brand and brand in (row["brand"] or "").lower():
+            score += 0.3
+        if score > best_score:
+            best, best_score = row, score
+    return dict(best) if best and best_score >= 0.6 else None
+
+
+@products_router.post("/recognize")
+async def recognize_product(user_id: int, file: UploadFile = File(...)):
+    """Фото упаковки → бренд і назва від AI → продукт з бази. Фото ніде не зберігається."""
+    if file.content_type not in ALLOWED_IMAGE_TYPES:
+        raise HTTPException(status_code=422, detail="Підтримуються лише JPG і PNG")
+    image = await file.read(MAX_IMAGE_BYTES + 1)  # фото лише в пам'яті
+    if len(image) > MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=422, detail="Фото має бути не більше 5 МБ")
+    if not image:
+        raise HTTPException(status_code=422, detail="Порожній файл")
+
+    _ensure_user_exists(user_id)
+    result = ask_lumi_ai(user_id, "product_recognition", {},
+                         image=image, mime_type=file.content_type)
+    del image
+
+    product = _find_product(str(result.get("brand", "")), str(result.get("name", "")))
+    if product is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND_TEXT)
+    return {"recognized": {"brand": result.get("brand"), "name": result.get("name")},
+            "product": product}
