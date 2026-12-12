@@ -228,6 +228,9 @@ def migrate(cursor):
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_products_barcode ON products (barcode)"
     )
 
+    # #211, #267: коли засіб додано в улюблені (для сортування від нових)
+    _add_column(cursor, "favorite_products", "added_at", "DATETIME")
+
 
 if __name__ == '__main__':
     init_db()
