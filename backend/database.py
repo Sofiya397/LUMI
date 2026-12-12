@@ -274,6 +274,29 @@ def migrate(cursor):
         )
     ''')
 
+    # #275, #278: звернення в підтримку і загальні налаштування застосунку
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS support_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
+            email VARCHAR(100) NOT NULL,
+            subject VARCHAR(30) NOT NULL,
+            message VARCHAR(100) NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+        )
+    ''')
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS app_settings (
+            key VARCHAR(50) PRIMARY KEY,
+            value TEXT NOT NULL
+        )
+    ''')
+    cursor.execute(
+        "INSERT OR IGNORE INTO app_settings (key, value) VALUES ('support_email', ?)",
+        ("hanna.yarych.oi.2024@lpnu.ua",),
+    )
+
 
 def _rebuild_audit_log_if_old(cursor):
     """У старих базах CHECK для action не знає нових дій. SQLite не змінює CHECK через ALTER,
