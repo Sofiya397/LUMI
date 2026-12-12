@@ -1,112 +1,39 @@
-"""Передача профілю шкіри в LUMI AI (задачі 5.7 / UC-07 і #106).
+"""Передача профілю шкіри в LUMI AI (UC-07, #144) і аналіз квізу з топ-3 (#178, #106).
 
-Порядок кроків:
-користувач → згода → профіль (з опитування) → JSON Schema → LUMI AI (mock) → журнал.
-У LUMI AI йде лише профіль зі схеми: без email, імені, статі та id.
-LUMI AI повертає оцінку, рекомендації і топ-3 засоби з каталогу з посиланнями на магазини.
+Порядок: користувач → згода → профіль з опитування → JSON Schema → LUMI AI (Gemini через ai_service) → журнал.
+У LUMI AI йде лише профіль зі схеми та список кандидатів з каталогу: без email, імені, статі, id користувача.
 """
 from urllib.parse import quote_plus
 
 from fastapi import APIRouter, HTTPException
 
+from ai_service import ask_lumi_ai
 from audit import log_event
 from consents import has_consent
 from database import get_connection
 from skin_profile import get_skin_profile, validate_skin_profile
 
 CONSUMER = "LUMI AI"
+CANDIDATES_LIMIT = 25
 
 router = APIRouter(prefix="/ai", tags=["LUMI AI"])
 
-SKIN_TYPE_ADVICE = {
-    "dry": "Шкіра суха: потрібне м'яке очищення, зволожувальна сироватка і живильний крем з керамідами.",
-    "oily": "Шкіра жирна: легке гелеве очищення, засоби з ніацинамідом і некомедогенний крем.",
-    "combination": "Шкіра комбінована: матувальні засоби на Т-зону і зволоження для щік.",
-    "normal": "Шкіра нормальна: базовий догляд — очищення, зволоження і щоденний SPF.",
-}
-CONCERN_ADVICE = {
-    "acne": "проти висипань — засоби з BHA (саліциловою кислотою)",
-    "pores": "для пор — ніацинамід",
-    "pigmentation": "проти пігментації — вітамін C і обов'язковий SPF",
-    "wrinkles": "проти зморшок — ретиноїди ввечері",
-    "dryness": "проти сухості — гіалуронова кислота",
-    "redness": "проти почервоніння — заспокійливі засоби з центелою",
-}
-
-# Ключові слова для підбору засобів з каталогу (укр. та англ.)
+# Ключові слова для попереднього відбору кандидатів (поле effects у каталозі англійською)
 SKIN_TYPE_KEYWORDS = {
-    "dry": ["зволож", "сух", "керамід", "гіалурон", "hydrat", "dry", "ceramide", "hyaluron"],
-    "oily": ["жирн", "матув", "себум", "ніацинамід", "oily", "matt", "sebum", "niacinamide"],
-    "combination": ["комбін", "матув", "зволож", "ніацинамід", "combination", "niacinamide", "hydrat"],
-    "normal": ["нормальн", "зволож", "spf", "normal", "hydrat"],
+    "dry": ["dry", "hydrat", "ceramide", "hyaluron"],
+    "oily": ["oily", "matt", "sebum", "niacinamide"],
+    "combination": ["combination", "oily", "niacinamide", "hydrat"],
+    "normal": ["normal", "hydrat", "spf"],
 }
 CONCERN_KEYWORDS = {
-    "acne": ["акне", "висип", "саліцил", "acne", "salicylic", "bha"],
-    "pores": ["пор", "ніацинамід", "pore", "niacinamide"],
-    "pigmentation": ["пігмент", "освітл", "вітамін c", "pigment", "brighten", "vitamin c"],
-    "wrinkles": ["зморш", "ретин", "пептид", "wrinkle", "retin", "peptide", "anti-aging"],
-    "dryness": ["сух", "зволож", "гіалурон", "hydrat", "hyaluron"],
-    "redness": ["почервон", "заспок", "центел", "redness", "sooth", "centella"],
+    "acne": ["acne", "salicylic", "bha"],
+    "pores": ["pore", "niacinamide"],
+    "pigmentation": ["pigment", "brighten", "vitamin c"],
+    "wrinkles": ["wrinkle", "retin", "peptide", "anti-aging"],
+    "dryness": ["dry", "hydrat", "hyaluron"],
+    "redness": ["redness", "sooth", "centella", "irritation"],
 }
-
-
-def build_prompt(profile: dict) -> str:
-    """Промт, який отримує LUMI AI. Містить лише поля профілю, без персональних даних."""
-    concerns = ", ".join(profile.get("concerns", [])) or "немає"
-    return (
-        "Ти косметолог-консультант LUMI. Оціни стан шкіри і дай рекомендації.\n"
-        f"Тип шкіри: {profile['skin_type']}; чутливість: {profile['sensitivity']}; "
-        f"проблеми: {concerns}; висипання: {profile['breakouts']}; сон: {profile['sleep']}; "
-        f"сонце: {profile['sun_exposure']}; поточний догляд: {profile['routine']}; "
-        f"бюджет: {profile['budget']}; вік: {profile['age_group']}.\n"
-        "Поверни: коротку оцінку, поради і топ-3 засоби з каталогу."
-    )
-
-
-def pick_top_products(profile: dict, limit: int = 3) -> list[dict]:
-    """Топ-3 засоби з каталогу products за збігом з типом шкіри і проблемами."""
-    keywords = list(SKIN_TYPE_KEYWORDS.get(profile["skin_type"], []))
-    for concern in profile.get("concerns", []):
-        keywords += CONCERN_KEYWORDS.get(concern, [])
-
-    conn = get_connection()
-    try:
-        rows = conn.execute(
-            "SELECT id, name, brand, category, ingredients, effects FROM products"
-        ).fetchall()
-    finally:
-        conn.close()
-
-    scored = []
-    for row in rows:
-        text = " ".join(str(row[k] or "") for k in ("name", "category", "ingredients", "effects")).lower()
-        score = sum(1 for word in keywords if word in text)
-        scored.append((score, row["id"], row))
-    scored.sort(key=lambda item: (-item[0], item[1]))
-
-    top = []
-    for score, _, row in scored[:limit]:
-        title = f"{row['brand'] or ''} {row['name']}".strip()
-        top.append({
-            "id": row["id"],
-            "name": row["name"],
-            "brand": row["brand"],
-            "category": row["category"],
-            "match_score": score,
-            "shop_url": "https://www.google.com/search?q=" + quote_plus(f"{title} купити"),
-        })
-    return top
-
-
-def mock_lumi_ai(profile: dict) -> dict:
-    """Імітує відповідь LUMI AI на промт. Отримує лише профіль зі схеми."""
-    tips = [CONCERN_ADVICE[c] for c in profile.get("concerns", []) if c in CONCERN_ADVICE]
-    return {
-        "skin_type": profile["skin_type"],
-        "summary": SKIN_TYPE_ADVICE.get(profile["skin_type"], "Базовий догляд."),
-        "tips": tips,
-        "top_products": pick_top_products(profile),
-    }
+BUDGET_MAX = {"lt_300": 300, "300_700": 700, "700_1500": 1500, "gt_1500": None}
 
 
 def _ensure_user_exists(user_id: int):
@@ -119,47 +46,102 @@ def _ensure_user_exists(user_id: int):
         raise HTTPException(status_code=404, detail="Користувача не знайдено")
 
 
-@router.post("/share-profile")
-def share_profile(user_id: int):
-    # 1. Користувач
+def _checked_profile(user_id: int) -> dict:
+    """Кроки 1–4: користувач, згода, профіль, JSON Schema."""
     _ensure_user_exists(user_id)
 
-    # 2. Згода на передачу профілю в LUMI AI
     if not has_consent(user_id, "ai_profile_sharing"):
         log_event(user_id, "profile_shared", "skin_profile", "denied",
                   consumer=CONSUMER, reason="немає згоди ai_profile_sharing")
-        raise HTTPException(status_code=403, detail="Потрібна згода на передачу профілю в LUMI AI")
+        raise HTTPException(
+            status_code=403,
+            detail="Потрібна згода на передачу профілю в LUMI AI. Надайте її: "
+                   "POST /consents з {\"type\": \"ai_profile_sharing\", \"granted\": true}",
+        )
 
-    # 3. Профіль з відповідей опитування
     profile = get_skin_profile(user_id)
     if profile is None:
         log_event(user_id, "profile_shared", "skin_profile", "denied",
                   consumer=CONSUMER, reason="опитування не пройдене")
         raise HTTPException(status_code=404, detail="Спершу пройдіть опитування")
 
-    # 4. Валідація за JSON Schema
     errors = validate_skin_profile(profile)
     if errors:
         log_event(user_id, "profile_shared", "skin_profile", "invalid",
                   consumer=CONSUMER, reason=errors[0][:255])
         raise HTTPException(status_code=422,
                             detail={"message": "Профіль не пройшов перевірку", "errors": errors})
+    return profile
 
-    # 5. Запит до LUMI AI промтом (імітація)
+
+def _candidates(profile: dict) -> list[dict]:
+    """Попередній відбір кандидатів з каталогу за типом шкіри, проблемами і бюджетом."""
+    keywords = list(SKIN_TYPE_KEYWORDS.get(profile["skin_type"], []))
+    for concern in profile.get("concerns", []):
+        keywords += CONCERN_KEYWORDS.get(concern, [])
+    max_price = BUDGET_MAX.get(profile.get("budget"))
+
+    conn = get_connection()
     try:
-        prompt = build_prompt(profile)
-        analysis = mock_lumi_ai(profile)
-    except Exception:
-        log_event(user_id, "profile_shared", "skin_profile", "error",
-                  consumer=CONSUMER, reason="LUMI AI не відповів")
-        raise HTTPException(status_code=502, detail="LUMI AI тимчасово недоступний")
+        rows = conn.execute(
+            "SELECT id, brand, name, category, effects, price, shop_url FROM products"
+        ).fetchall()
+    finally:
+        conn.close()
 
-    # 6. Журнал
-    log_event(user_id, "profile_shared", "skin_profile", "success", consumer=CONSUMER)
+    scored = []
+    for row in rows:
+        if max_price and row["price"] and row["price"] > max_price:
+            continue
+        text = " ".join(str(row[k] or "") for k in ("name", "category", "effects")).lower()
+        score = sum(1 for word in keywords if word in text)
+        scored.append((score, row["id"], dict(row)))
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    return [item[2] for item in scored[:CANDIDATES_LIMIT]]
+
+
+def _shop_url(product: dict) -> str:
+    if product.get("shop_url"):
+        return product["shop_url"]
+    title = f"{product.get('brand') or ''} {product['name']}".strip()
+    return "https://www.google.com/search?q=" + quote_plus(f"{title} купити")
+
+
+@router.post("/share-profile")
+def share_profile(user_id: int):
+    """Аналіз результатів квізу і топ-3 засоби (#178, #106)."""
+    profile = _checked_profile(user_id)
+    candidates = _candidates(profile)
+    by_id = {p["id"]: p for p in candidates}
+
+    prompt_products = [
+        {"id": p["id"], "brand": p["brand"], "name": p["name"], "category": p["category"],
+         "effects": (p["effects"] or "")[:150], "price": p["price"]}
+        for p in candidates
+    ]
+    result = ask_lumi_ai(user_id, "quiz_analysis",
+                         {"profile": profile, "products": prompt_products})
+
+    top = []
+    for item in result.get("top_products", []):
+        product = by_id.get(item.get("id")) if isinstance(item, dict) else None
+        if product and all(t["id"] != product["id"] for t in top):
+            top.append({
+                "id": product["id"], "brand": product["brand"], "name": product["name"],
+                "category": product["category"], "price": product["price"],
+                "reason": str(item.get("reason", ""))[:300],
+                "shop_url": _shop_url(product),
+            })
+        if len(top) == 3:
+            break
+
+    if not result.get("analysis") or not top:
+        raise HTTPException(status_code=503, detail="LUMI AI тимчасово недоступний")
 
     return {
         "message": "Профіль передано в LUMI AI",
         "shared_fields": sorted(profile.keys()),
-        "prompt": prompt,
-        "analysis": analysis,
+        "skin_type": result.get("skin_type", profile["skin_type"]),
+        "analysis": str(result["analysis"])[:600],
+        "top_products": top,
     }
