@@ -30,11 +30,10 @@ const esc = (text) =>
 
 // Навігація з профілю (#6, п. 5)
 const LINKS = [
-  { href: '#settings', icon: 'settings', title: 'Налаштування', text: 'Мова, тема, сповіщення' },
+  { href: '#settings', icon: 'settings', title: 'Налаштування', text: 'Профіль, тема, нагадування, згоди' },
   { href: '#routine', icon: 'routine', title: 'Моя рутина', text: 'Ранкові й вечірні кроки догляду' },
   { href: '#quiz', icon: 'quiz', title: 'Пройти тест знову', text: 'Оновити профіль шкіри' },
   { href: '#reports', icon: 'reports', title: 'Звіт за місяць', text: 'Як ти дотримувалась догляду' },
-  { href: '#privacy', icon: 'privacy', title: 'Мої дані', text: 'Згоди й хто отримував твої дані' },
   { href: '#support', icon: 'support', title: 'Підтримка LUMI', text: 'Напиши нам, якщо щось не так' },
   { href: '#rate', icon: 'rate', title: 'Оцінка сервісу', text: 'Розкажи, як тобі LUMI' },
 ];

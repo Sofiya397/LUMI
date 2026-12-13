@@ -1,6 +1,6 @@
 // Навігація застосунку.
 // Телефон і планшет: нижня панель із 5 вкладками.
-// Ноутбук (від 1000px): бічне меню зліва з тими самими пунктами + «Мої дані» і картка користувача.
+// Ноутбук (від 1000px): бічне меню зліва з тими самими пунктами і картка користувача.
 // Гість (#120) бачить те саме меню, а замість картки — кнопки входу й реєстрації.
 import { getSession, clearSession } from '../api/auth.js';
 import { navigate } from '../router.js';
@@ -28,7 +28,6 @@ export const NAV_ITEMS = [
   { id: 'progress', title: 'Прогрес', short: 'Прогрес' },
   { id: 'profile', title: 'Профіль', short: 'Профіль' },
 ];
-const SIDE_EXTRA = [{ id: 'privacy', title: 'Мої дані' }];
 
 function sideUser(user) {
   // гість (#120): замість картки користувача — вхід і реєстрація
@@ -51,7 +50,7 @@ function sideUser(user) {
 }
 
 function sideNav(active, user) {
-  const links = [...NAV_ITEMS, ...SIDE_EXTRA]
+  const links = NAV_ITEMS
     .map(
       (n) => `<a class="side-link${n.id === active ? ' on' : ''}" href="#${n.id}"${
         n.id === active ? ' aria-current="page"' : ''
