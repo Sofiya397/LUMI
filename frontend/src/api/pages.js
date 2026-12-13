@@ -18,3 +18,11 @@ export const getConsents = (userId) => request(`/consents${q({ user_id: userId }
 export const setConsent = (userId, type, granted) =>
   request(`/consents${q({ user_id: userId })}`, { method: 'POST', body: { type, granted } });
 export const deleteAccount = (userId) => request(`/users/${encodeURIComponent(userId)}`, { method: 'DELETE' });
+
+// ---------- Contact Us (#275, #278) ----------
+export const sendSupport = (userId, body) => request(`/contact${q({ user_id: userId })}`, { method: 'POST', body });
+export const getSupportEmail = () => request('/settings/support-email');
+
+// ---------- Rate Us (#283) ----------
+export const saveRating = (userId, body) => request(`/ratings${q({ user_id: userId })}`, { method: 'POST', body });
+export const getMyRating = (userId) => request(`/ratings/me${q({ user_id: userId })}`);
