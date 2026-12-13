@@ -50,6 +50,7 @@ class UserCreate(BaseModel):
     email: EmailStr
     password: str = Field(min_length=6)
     consent_data_processing: bool = True
+    consent_ai_profile_sharing: bool = False
 
     @field_validator("password")
     @classmethod
@@ -100,8 +101,12 @@ def register_user(user: UserCreate):
             "INSERT INTO consents (user_id, type, granted) VALUES (?, 'data_processing', 1)",
             (user_id,),
         )
+        if user.consent_ai_profile_sharing:
+            cursor.execute(
+                "INSERT INTO consents (user_id, type, granted) VALUES (?, 'ai_profile_sharing', 1)",
+                (user_id,),
+            )
         conn.commit()
-
     except sqlite3.IntegrityError:
         raise HTTPException(status_code=400, detail="Користувач з таким email вже існує")
 
@@ -110,6 +115,8 @@ def register_user(user: UserCreate):
 
     log_event(user_id, "register", "account", "success")
     log_event(user_id, "consent_granted", "consents", "success")
+    if user.consent_ai_profile_sharing:
+        log_event(user_id, "consent_granted", "consents", "success")
     return {"message": "Користувача успішно створено!", "user_id": user_id}
 
 @app.post("/login")
