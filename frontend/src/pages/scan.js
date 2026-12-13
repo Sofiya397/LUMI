@@ -15,7 +15,7 @@ import {
   getFavourites,
 } from '../api/pages.js';
 import { appShell, bindAppShell } from '../components/app-nav.js';
-import { icon, esc, pageHead, emptyState, skeletonRows, toast, errorText, hashParams } from '../components/ui.js';
+import { icon, esc, pageHead, emptyState, skeletonRows, toast, errorText, hashParams, apiMissing } from '../components/ui.js';
 import '../styles/scan.css';
 
 const MAX_PHOTO = 5 * 1024 * 1024;
@@ -104,7 +104,7 @@ export function renderScan(root) {
       : emptyState({ ic: 'search', title: 'Нічого не знайдено', text: 'Спробуй іншу назву або бренд англійською, як на упаковці.' });
   };
   const showError = (err) => {
-    const missing = err.status === 404 || err.status === 405;
+    const missing = apiMissing(err);
     results.innerHTML = emptyState({
       ic: 'warn',
       title: missing ? 'Пошук ще не підключено' : 'Не вдалося знайти',
@@ -224,6 +224,10 @@ export function renderScan(root) {
       const data = await recognizeProduct(user.id, file);
       location.hash = `scan?id=${data.product.id}`;
     } catch (err) {
+      if (apiMissing(err)) {
+        results.innerHTML = emptyState({ ic: 'spark', title: 'Розпізнавання ще не підключено', text: 'Потрібен бекенд LUMI AI (#181).' });
+        return;
+      }
       results.innerHTML = emptyState({
         ic: err.status === 403 ? 'shield' : 'warn',
         title: err.status === 403 ? 'Потрібна згода на LUMI AI' : 'Не вдалося розпізнати',
@@ -350,6 +354,10 @@ async function renderProductCard(root, id) {
       <p class="note">${icon('info', 18)}<span><b>Як використовувати:</b> ${esc(s.usage)}</span></p>
       <p class="hint">Поради LUMI мають довідковий характер і не замінюють консультацію дерматолога.</p>`;
   } catch (err) {
+    if (apiMissing(err)) {
+      safety.innerHTML = `${head}${emptyState({ ic: 'spark', title: 'LUMI AI ще не підключений', text: 'Оцінка безпечності з’явиться після злиття бекенду LUMI AI (#180).' })}`;
+      return;
+    }
     const noConsent = err.status === 403;
     const noQuiz = err.status === 404;
     safety.innerHTML = `${head}${emptyState({

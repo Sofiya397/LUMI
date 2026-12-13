@@ -34,6 +34,13 @@ export const addFavourite = (userId, productId) =>
 export const removeFavourite = (userId, productId) =>
   request(`/favourites/${encodeURIComponent(productId)}${q({ user_id: userId })}`, { method: 'DELETE' });
 
+// ---------- Routine: на сьогодні (#99) і з улюблених через LUMI AI (#183) ----------
+export const getTodayRoutine = (userId) => request(`/main/routine/today${q({ user_id: userId })}`);
+export const checkStep = (userId, stepId, done) =>
+  request(`/main/routine/check${q({ user_id: userId })}`, { method: 'POST', body: { step_id: stepId, done } });
+export const getRoutine = (userId) => request(`/routine${q({ user_id: userId })}`);
+export const generateRoutine = (userId) => request(`/routine/generate${q({ user_id: userId })}`, { method: 'POST' });
+
 // ---------- Scan / продукти (#188, #180, #181) ----------
 // Пошук і картка продукту — ендпоінти Даші (#191, #194, #200). Поки їх немає, сторінка покаже підказку.
 export const searchProducts = (query, limit = 20) => request(`/products${q({ search: query, limit })}`);
@@ -46,3 +53,10 @@ export const recognizeProduct = (userId, file) => {
   form.append('file', file);
   return upload(`/products/recognize${q({ user_id: userId })}`, form);
 };
+
+// ---------- Progress (#184, #224) ----------
+export const getSkinProgress = (userId) => request(`/progress/skin${q({ user_id: userId })}`);
+
+// Статистика рутини без AI (FR-33/35) — пропозиція бекенду routine_stats.py
+export const getRoutineStats = (userId, { days, month } = {}) =>
+  request(`/main/routine/stats${q({ user_id: userId, days, month })}`);
