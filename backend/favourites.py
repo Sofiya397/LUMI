@@ -21,24 +21,40 @@ class FavouriteAdd(BaseModel):
     product_id: int
 
 
-def is_safe_for_profile(effects: str, profile) -> bool | None:
-    """Порівнює позначки засобу з CSV (Irritating, Acne Trigger …) з профілем шкіри."""
+TAG_REASONS = {
+    "Irritating": "може подразнювати чутливу шкіру",
+    "Rosacea": "може загострити розацеа",
+    "Eczema": "може загострити екзему",
+    "Drying": "може пересушувати шкіру",
+    "Acne Trigger": "може провокувати висипання",
+    "May Worsen Oily Skin": "може посилити жирний блиск",
+}
+
+
+def safety_check(effects: str, profile) -> tuple[bool | None, list[str]]:
+    """Порівнює позначки засобу з CSV (Irritating, Acne Trigger …) з профілем шкіри.
+    Повертає (is_safe, причини). None — тест ще не пройдено."""
     if profile is None:
-        return None
+        return None, []
     tags = {tag.strip() for tag in (effects or "").split(",")}
     concerns = set(profile.get("concerns") or [])
+    bad = set()
 
-    if profile.get("sensitivity") == "high" and tags & {"Irritating", "Rosacea", "Eczema"}:
-        return False
+    if profile.get("sensitivity") == "high":
+        bad |= tags & {"Irritating", "Rosacea", "Eczema"}
     if profile.get("sensitivity") == "medium" and {"Irritating", "Drying"} <= tags:
-        return False
+        bad |= {"Irritating", "Drying"}
     if ("acne" in concerns or profile.get("breakouts") == "daily") and "Acne Trigger" in tags:
-        return False
+        bad.add("Acne Trigger")
     if profile.get("skin_type") == "oily" and "May Worsen Oily Skin" in tags:
-        return False
+        bad.add("May Worsen Oily Skin")
     if (profile.get("skin_type") == "dry" or "dryness" in concerns) and "Drying" in tags:
-        return False
-    return True
+        bad.add("Drying")
+    return not bad, [TAG_REASONS[tag] for tag in TAG_REASONS if tag in bad]
+
+
+def is_safe_for_profile(effects: str, profile) -> bool | None:
+    return safety_check(effects, profile)[0]
 
 
 @router.post("", status_code=201)

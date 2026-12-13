@@ -308,6 +308,18 @@ def migrate(cursor):
         )
     ''')
 
+    # #208: нещодавно переглянуті продукти (повторний перегляд оновлює viewed_at)
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS recent_views (
+            user_id INTEGER NOT NULL,
+            product_id INTEGER NOT NULL,
+            viewed_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (user_id, product_id),
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+        )
+    ''')
+
 
 def _rebuild_audit_log_if_old(cursor):
     """У старих базах CHECK для action не знає нових дій. SQLite не змінює CHECK через ALTER,
