@@ -15,7 +15,7 @@ from oauth_mock import router as oauth_router
 from quiz import router as quiz_router
 from roles import router as roles_router
 from consents import router as consents_router
-from lumi_ai import router as lumi_ai_router, main_router as lumi_main_router, products_router as lumi_products_router, recommendations_router as lumi_recommendations_router
+from lumi_ai import router as lumi_ai_router, main_router as lumi_main_router, products_router as lumi_products_router, recommendations_router as lumi_recommendations_router, routine_router as lumi_routine_router, progress_router as lumi_progress_router
 app = FastAPI(title="LUMI API", description="Backend для платформи догляду за шкірою LUMI")
 
 app.add_middleware(
@@ -36,6 +36,8 @@ app.include_router(lumi_ai_router)
 app.include_router(lumi_main_router)
 app.include_router(lumi_products_router)
 app.include_router(lumi_recommendations_router)
+app.include_router(lumi_routine_router)
+app.include_router(lumi_progress_router)
 
 # Тексти помилок для полів реєстрації
 REGISTER_FIELD_ERRORS = {

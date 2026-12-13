@@ -489,3 +489,300 @@ def personal_recommendations(user_id: int):
     finally:
         conn.close()
     return {**data, "cached": False}
+
+
+# ---------- #183, #251: ранкова і вечірня рутина з улюблених ----------
+routine_router = APIRouter(prefix="/routine", tags=["My Routine"])
+
+NO_FAVOURITES_TEXT = "Додай продукти в улюблені, щоб LUMI склав рутину"
+SPF_WORDS = ("spf", "sunscreen", "sun protect", "solar", "uv ")
+EVENING_ONLY_WORDS = ("retin", "acid", "aha", "bha", "glycolic", "salicylic", "lactic", "peel")
+
+
+def _init_routine_table():
+    conn = get_connection()
+    try:
+        conn.execute('''
+            CREATE TABLE IF NOT EXISTS routine_steps (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                period VARCHAR(10) NOT NULL CHECK (period IN ('morning', 'evening')),
+                step_order INTEGER NOT NULL,
+                product_id INTEGER NOT NULL,
+                step VARCHAR(100) NOT NULL,
+                tip TEXT,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+            )
+        ''')
+        conn.commit()
+    finally:
+        conn.close()
+
+
+_init_routine_table()
+
+
+def _favourite_products(user_id: int) -> list[dict]:
+    conn = get_connection()
+    try:
+        rows = conn.execute('''
+            SELECT p.id AS product_id, p.brand, p.name, p.category, p.ingredients, p.effects
+            FROM favorite_products f JOIN products p ON p.id = f.product_id
+            WHERE f.user_id = ?
+        ''', (user_id,)).fetchall()
+    finally:
+        conn.close()
+    return [dict(r) for r in rows]
+
+
+def _has_word(product: dict, words) -> bool:
+    text = " ".join(str(product.get(k) or "") for k in ("name", "category", "ingredients")).lower()
+    return any(w in text for w in words)
+
+
+def _clean_steps(raw, favourites: dict, period: str) -> list[dict]:
+    """Серверна перевірка правил: лише улюблені, SPF лише вранці, кислоти/ретиноїди лише ввечері."""
+    steps, used = [], set()
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict):
+            continue
+        product = favourites.get(item.get("product_id"))
+        if product is None or product["product_id"] in used:
+            continue
+        if period == "evening" and _has_word(product, SPF_WORDS):
+            continue
+        if period == "morning" and _has_word(product, EVENING_ONLY_WORDS):
+            continue
+        used.add(product["product_id"])
+        steps.append({
+            "order": len(steps) + 1,
+            "product_id": product["product_id"],
+            "brand": product["brand"], "name": product["name"],
+            "step": str(item.get("step", ""))[:100] or (product["category"] or "Крок"),
+            "tip": str(item.get("tip", ""))[:200],
+        })
+    return steps
+
+
+def get_routine(user_id: int) -> dict:
+    conn = get_connection()
+    try:
+        rows = conn.execute('''
+            SELECT r.period, r.step_order, r.product_id, r.step, r.tip, p.brand, p.name
+            FROM routine_steps r JOIN products p ON p.id = r.product_id
+            WHERE r.user_id = ? ORDER BY r.period, r.step_order
+        ''', (user_id,)).fetchall()
+    finally:
+        conn.close()
+    result = {"morning": [], "evening": []}
+    for r in rows:
+        result[r["period"]].append({
+            "order": r["step_order"], "product_id": r["product_id"],
+            "brand": r["brand"], "name": r["name"], "step": r["step"], "tip": r["tip"],
+        })
+    return result
+
+
+def build_routine(user_id: int) -> dict:
+    """Генерує рутину через LUMI AI і зберігає її. Використовується і для #254."""
+    profile = _checked_profile(user_id)
+    favourites = _favourite_products(user_id)
+    if not favourites:
+        raise HTTPException(status_code=400, detail=NO_FAVOURITES_TEXT)
+
+    prompt_favourites = [
+        {"product_id": p["product_id"], "brand": p["brand"], "name": p["name"],
+         "category": p["category"], "ingredients": (p["ingredients"] or "")[:300]}
+        for p in favourites
+    ]
+    result = ask_lumi_ai(user_id, "build_routine",
+                         {"profile": profile, "favourites": prompt_favourites})
+
+    by_id = {p["product_id"]: p for p in favourites}
+    morning = _clean_steps(result.get("morning"), by_id, "morning")
+    evening = _clean_steps(result.get("evening"), by_id, "evening")
+    if not morning and not evening:
+        raise HTTPException(status_code=503, detail="LUMI AI тимчасово недоступний")
+
+    conn = get_connection()
+    try:
+        conn.execute("DELETE FROM routine_steps WHERE user_id = ?", (user_id,))
+        for period, steps in (("morning", morning), ("evening", evening)):
+            for s in steps:
+                conn.execute(
+                    "INSERT INTO routine_steps (user_id, period, step_order, product_id, step, tip) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (user_id, period, s["order"], s["product_id"], s["step"], s["tip"]),
+                )
+        conn.commit()
+    finally:
+        conn.close()
+    return {"morning": morning, "evening": evening}
+
+
+def remove_product_from_routine(user_id: int, product_id: int):
+    """Для #254: прибрати кроки видаленого продукту одразу, ще до відповіді ШІ."""
+    conn = get_connection()
+    try:
+        conn.execute("DELETE FROM routine_steps WHERE user_id = ? AND product_id = ?",
+                     (user_id, product_id))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+@routine_router.post("/generate")
+def generate_routine(user_id: int):
+    return build_routine(user_id)
+
+
+@routine_router.get("")
+def read_routine(user_id: int):
+    _ensure_user_exists(user_id)
+    return get_routine(user_id)
+
+
+
+# ---------- #184, #224: оцінка прогресу / регресу шкіри ----------
+from datetime import timedelta
+
+progress_router = APIRouter(prefix="/progress", tags=["Progress"])
+TRENDS = ("progress", "stable", "regress")
+
+
+def _init_assessments_table():
+    conn = get_connection()
+    try:
+        conn.execute('''
+            CREATE TABLE IF NOT EXISTS skin_assessments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                trend VARCHAR(10) NOT NULL CHECK (trend IN ('progress', 'stable', 'regress')),
+                summary TEXT NOT NULL,
+                next_steps TEXT NOT NULL,
+                quiz_version TEXT,
+                profile_snapshot TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        ''')
+        conn.commit()
+    finally:
+        conn.close()
+
+
+_init_assessments_table()
+
+
+def _streak(user_id: int) -> int:
+    try:
+        from main import get_streak  # ендпоінт стріку (#126)
+        return get_streak(user_id)["streak"]
+    except Exception:
+        return 0
+
+
+def _adherence(user_id: int) -> dict | str:
+    """Відсоток виконаних кроків рутини за 7 і 30 днів (якщо є відмітки з #99)."""
+    conn = get_connection()
+    try:
+        total_steps = conn.execute(
+            "SELECT COUNT(*) FROM routine_steps WHERE user_id = ?", (user_id,)
+        ).fetchone()[0]
+        if not total_steps:
+            return "немає даних (рутина ще не складена)"
+        result = {}
+        for days in (7, 30):
+            since = (date.today() - timedelta(days=days)).isoformat()
+            done = conn.execute(
+                "SELECT COUNT(*) FROM routine_checks WHERE user_id = ? AND check_date >= ?",
+                (user_id, since),
+            ).fetchone()[0]
+            result[f"last_{days}_days_percent"] = min(100, round(done * 100 / (total_steps * days)))
+        return result
+    except Exception:
+        return "немає даних (відмітки виконання ще не ведуться)"
+    finally:
+        conn.close()
+
+
+def _rows_to_assessments(rows) -> list[dict]:
+    return [{"trend": r["trend"], "summary": r["summary"],
+             "next_steps": _json.loads(r["next_steps"]), "created_at": r["created_at"]}
+            for r in rows]
+
+
+def assess_skin(user_id: int) -> dict:
+    """Нова оцінка через LUMI AI; зберігається з датою (#184)."""
+    profile = _checked_profile(user_id)
+    conn = get_connection()
+    try:
+        prev = conn.execute(
+            "SELECT trend, summary, next_steps, profile_snapshot, created_at FROM skin_assessments "
+            "WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 1", (user_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+
+    result = ask_lumi_ai(user_id, "skin_progress", {
+        "profile": profile,
+        "previous_profile": _json.loads(prev["profile_snapshot"]) if prev and prev["profile_snapshot"] else "немає",
+        "previous_assessment": {"trend": prev["trend"], "summary": prev["summary"],
+                                "date": prev["created_at"]} if prev else "немає",
+        "adherence": _adherence(user_id),
+        "streak": _streak(user_id),
+    })
+
+    trend = result.get("trend")
+    summary = str(result.get("summary", "")).strip()[:400]
+    next_steps = [str(s)[:200] for s in result.get("next_steps", []) if str(s).strip()][:3]
+    if trend not in TRENDS or not summary:
+        raise HTTPException(status_code=503, detail="LUMI AI тимчасово недоступний")
+
+    conn = get_connection()
+    try:
+        conn.execute(
+            "INSERT INTO skin_assessments (user_id, trend, summary, next_steps, quiz_version, profile_snapshot) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (user_id, trend, summary, _json.dumps(next_steps, ensure_ascii=False),
+             _quiz_version(user_id), _json.dumps(profile, ensure_ascii=False)),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return {"trend": trend, "summary": summary, "next_steps": next_steps}
+
+
+@progress_router.get("/skin")
+def skin_progress(user_id: int):
+    """Остання оцінка + історія за 30 днів.
+    Нова оцінка робиться автоматично, якщо сьогодні її ще не було
+    або користувач повторно пройшов опитування."""
+    _ensure_user_exists(user_id)
+    conn = get_connection()
+    try:
+        last = conn.execute(
+            "SELECT date(created_at) AS day, quiz_version FROM skin_assessments "
+            "WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 1", (user_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+
+    needs_new = (last is None or last["day"] != date.today().isoformat()
+                 or last["quiz_version"] != _quiz_version(user_id))
+    if needs_new:
+        assess_skin(user_id)
+
+    since = (date.today() - timedelta(days=30)).isoformat()
+    conn = get_connection()
+    try:
+        rows = conn.execute(
+            "SELECT trend, summary, next_steps, created_at FROM skin_assessments "
+            "WHERE user_id = ? AND date(created_at) >= ? ORDER BY created_at DESC, id DESC",
+            (user_id, since),
+        ).fetchall()
+    finally:
+        conn.close()
+    history = _rows_to_assessments(rows)
+    return {"latest": history[0] if history else None, "history": history, "updated": needs_new}
