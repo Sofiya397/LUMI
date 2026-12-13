@@ -113,6 +113,24 @@ def _shop_url(product: dict) -> str:
     title = f"{product.get('brand') or ''} {product['name']}".strip()
     return "https://www.google.com/search?q=" + quote_plus(f"{title} купити")
 
+def _offline_share(profile: dict, candidates: list[dict]) -> dict:
+    """Запасний варіант без LUMI AI (немає ключа / інтернету): аналіз за правилами."""
+    top = [{
+        "id": p["id"], "brand": p["brand"], "name": p["name"],
+        "category": p["category"], "price": p["price"],
+        "reason": "Підходить під твій тип шкіри і бюджет",
+        "shop_url": _shop_url(p),
+    } for p in candidates[:3]]
+    return {
+        "message": "Профіль передано в LUMI AI (офлайн-режим)",
+        "shared_fields": sorted(profile.keys()),
+        "skin_type": profile["skin_type"],
+        "analysis": f"Твій тип шкіри: {profile['skin_type']}. Базовий догляд: м'яке очищення, "
+                    "зволоження і SPF щодня. Детальний аналіз LUMI AI зараз недоступний.",
+        "top_products": top,
+        "mode": "offline",
+    }
+
 
 @router.post("/share-profile")
 def share_profile(user_id: int):
@@ -126,8 +144,13 @@ def share_profile(user_id: int):
          "effects": (p["effects"] or "")[:150], "price": p["price"]}
         for p in candidates
     ]
-    result = ask_lumi_ai(user_id, "quiz_analysis",
-                         {"profile": profile, "products": prompt_products})
+    try:
+        result = ask_lumi_ai(user_id, "quiz_analysis",
+                             {"profile": profile, "products": prompt_products})
+    except HTTPException as e:
+        if e.status_code != 503:
+            raise
+        return _offline_share(profile, candidates)
 
     top = []
     for item in result.get("top_products", []):
@@ -143,7 +166,7 @@ def share_profile(user_id: int):
             break
 
     if not result.get("analysis") or not top:
-        raise HTTPException(status_code=503, detail="LUMI AI тимчасово недоступний")
+        return _offline_share(profile, candidates)
 
     return {
         "message": "Профіль передано в LUMI AI",
@@ -696,7 +719,7 @@ def _adherence(user_id: int) -> dict | str:
         for days in (7, 30):
             since = (date.today() - timedelta(days=days)).isoformat()
             done = conn.execute(
-                "SELECT COUNT(*) FROM routine_checks WHERE user_id = ? AND check_date >= ?",
+                'SELECT COUNT(*) FROM routine_checks WHERE user_id = ? AND "date" >= ?',
                 (user_id, since),
             ).fetchone()[0]
             result[f"last_{days}_days_percent"] = min(100, round(done * 100 / (total_steps * days)))
