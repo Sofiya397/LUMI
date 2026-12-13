@@ -222,6 +222,7 @@ def test_routine_adherence(client, user):
     assert r["counted_days"] == 1 and r["morning_percent"] == 25 and r["total_percent"] > 0
     spf = next(h for h in r["habits"] if h["step_id"] == "morning_spf")
     assert spf["percent"] == 100 and spf["name"] == "Ранок: захист від сонця"
+    assert r["daily"] == [{"date": r["to"], "done": 1, "total": 8, "percent": 13}]
     assert client.get(f"/progress/routine?user_id={uid}&period=30").status_code == 200
     assert client.get(f"/progress/routine?user_id={uid}&period=14").status_code == 422
 

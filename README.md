@@ -88,7 +88,7 @@ npm run dev
 | POST / GET | `/contact`, `/settings/support-email` | звернення в підтримку, email підтримки |
 | POST / GET | `/ratings?user_id=`, `/ratings/me?user_id=` | оцінка застосунку |
 | GET | `/products?search=`, `/products/barcode/{code}`, `/products/{id}?user_id=`, `/products/recent?user_id=` | пошук, штрих-код, картка продукту, нещодавно переглянуті |
-| GET | `/progress/routine?user_id=&period=7\|30` | відсоток виконання рутини |
+| GET | `/progress/routine?user_id=&period=7\|30` | відсоток виконання рутини, по днях (`daily`) |
 | GET | `/reports/summary?user_id=&month=YYYY-MM` | статистика за місяць |
 
 ## Структура бекенду

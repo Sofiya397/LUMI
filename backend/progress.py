@@ -1,4 +1,4 @@
-"""Progress: відсоток виконання рутини (#221).
+"""Progress: відсоток виконання рутини (#221) і виконання по днях (daily).
 
 Рахує відмітки My Today Routine (#99) відносно кроків рутини користувача.
 Дні до того, як у користувача з'явилася рутина (пройдено тест; без тесту — реєстрація), не враховуються.
@@ -17,7 +17,8 @@ TIME_LABEL = {"morning": "Ранок", "evening": "Вечір"}
 
 
 def _percent(done: int, total: int) -> int:
-    return round(done * 100 / total) if total else 0
+    # 12,5 → 13, як Math.round на фронтенді (round() у Python дав би 12)
+    return int(done * 100 / total + 0.5) if total else 0
 
 
 def routine_start(conn, user_id: int) -> date:
@@ -48,6 +49,13 @@ def routine_adherence(conn, user_id: int, start: date, end: date) -> dict:
     def done_of(ids) -> int:
         return sum(len(day & ids) for day in checks.values())
 
+    daily = []
+    for i in range(days):
+        day = (start + timedelta(days=i)).isoformat()
+        done = len(checks.get(day, set()))
+        daily.append({"date": day, "done": done, "total": len(step_ids),
+                      "percent": _percent(done, len(step_ids))})
+
     morning = {s["step_id"] for s in steps if s["time"] == "morning"}
     evening = {s["step_id"] for s in steps if s["time"] == "evening"}
     return {
@@ -65,6 +73,7 @@ def routine_adherence(conn, user_id: int, start: date, end: date) -> dict:
             }
             for s in steps
         ],
+        "daily": daily,  # по днях — для графіка і календаря на сторінці Progress
         "_checks": checks,
     }
 
