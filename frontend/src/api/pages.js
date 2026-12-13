@@ -41,22 +41,23 @@ export const checkStep = (userId, stepId, done) =>
 export const getRoutine = (userId) => request(`/routine${q({ user_id: userId })}`);
 export const generateRoutine = (userId) => request(`/routine/generate${q({ user_id: userId })}`, { method: 'POST' });
 
-// ---------- Scan / продукти (#188, #180, #181) ----------
-// Пошук і картка продукту — ендпоінти Даші (#191, #194, #200). Поки їх немає, сторінка покаже підказку.
+// ---------- Scan / продукти (бекенд Даші: #193, #196, #202, #208; LUMI AI Насті: #181) ----------
+// GET /products?search=  → [{ id, brand, name, price, image_url }]
+// GET /products/{id}?user_id= → картка + is_safe, reasons, usage (гість без user_id — без оцінки)
+// GET /products/recent?user_id= → останні 10 переглянутих
 export const searchProducts = (query, limit = 20) => request(`/products${q({ search: query, limit })}`);
 export const getProductByBarcode = (code) => request(`/products/barcode/${encodeURIComponent(code)}`);
-export const getProduct = (id) => request(`/products/${encodeURIComponent(id)}`);
-export const getProductSafety = (userId, productId) =>
-  request(`/ai/products/${encodeURIComponent(productId)}/safety${q({ user_id: userId })}`);
+export const getProduct = (id, userId) => request(`/products/${encodeURIComponent(id)}${q({ user_id: userId })}`);
+export const getRecentProducts = (userId) => request(`/products/recent${q({ user_id: userId })}`);
 export const recognizeProduct = (userId, file) => {
   const form = new FormData();
   form.append('file', file);
   return upload(`/products/recognize${q({ user_id: userId })}`, form);
 };
 
-// ---------- Progress (#184, #224) ----------
+// ---------- Progress і Reports (бекенд Даші: #221, #259; LUMI AI Насті: #224) ----------
+// GET /progress/routine?period=7|30 → { morning_percent, evening_percent, total_percent, habits[], counted_days, from, to }
+// GET /reports/summary?month=2026-12 → { routine: {...як вище}, active_days, best_streak, skin_assessments[] }
+export const getRoutineProgress = (userId, period = 7) => request(`/progress/routine${q({ user_id: userId, period })}`);
+export const getMonthlySummary = (userId, month) => request(`/reports/summary${q({ user_id: userId, month })}`);
 export const getSkinProgress = (userId) => request(`/progress/skin${q({ user_id: userId })}`);
-
-// Статистика рутини без AI (FR-33/35) — пропозиція бекенду routine_stats.py
-export const getRoutineStats = (userId, { days, month } = {}) =>
-  request(`/main/routine/stats${q({ user_id: userId, days, month })}`);

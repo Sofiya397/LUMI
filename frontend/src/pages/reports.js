@@ -1,10 +1,13 @@
 // Звіти / Reports (#255 — макет, #256 — адаптивність).
 // Статистика за обраний місяць (FR-35) і місячний звіт у PDF (FR-36): звіт відкривається
 // в новій вкладці (#report-print?month=2026-12) і зберігається як PDF через діалог друку браузера.
+// Бекенд Даші: GET /reports/summary?user_id=&month=РРРР-ММ (#259) →
+//   { routine: { morning_percent, evening_percent, total_percent, habits[], counted_days, from, to },
+//     active_days, best_streak, skin_assessments[] }
 import { getSession } from '../api/auth.js';
-import { getRoutineStats } from '../api/pages.js';
+import { getMonthlySummary } from '../api/pages.js';
 import { appShell, bindAppShell, guestGate } from '../components/app-nav.js';
-import { icon, esc, pageHead, emptyState, skeletonRows, errorText, hashParams, apiMissing } from '../components/ui.js';
+import { icon, esc, pageHead, emptyState, skeletonRows, errorText, hashParams, apiMissing, formatDate } from '../components/ui.js';
 import '../styles/progress.css';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -23,24 +26,36 @@ const shift = (m, delta) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 };
 
-function statsBlock(st) {
+const TREND = { progress: ['ok', '↑ Прогрес'], stable: ['muted', '→ Стабільно'], regress: ['bad', '↓ Регрес'] };
+
+function statsBlock(sum) {
+  const r = sum.routine;
   return `
     <div class="report-kpis">
-      <div><b>${st.total_percent}%</b><span>виконання загалом</span></div>
-      <div><b>${st.morning_percent}%</b><span>ранкова рутина</span></div>
-      <div><b>${st.evening_percent}%</b><span>вечірня рутина</span></div>
-      <div><b>${st.active_days}</b><span>активних днів з ${st.days}</span></div>
-      <div><b>${st.full_days}</b><span>днів з повною рутиною</span></div>
-      <div><b>${st.best_streak}</b><span>найдовша серія</span></div>
+      <div><b>${r.total_percent}%</b><span>виконання загалом</span></div>
+      <div><b>${r.morning_percent}%</b><span>ранкова рутина</span></div>
+      <div><b>${r.evening_percent}%</b><span>вечірня рутина</span></div>
+      <div><b>${sum.active_days}</b><span>активних днів з ${r.counted_days}</span></div>
+      <div><b>${sum.best_streak}</b><span>найдовша серія</span></div>
+      <div><b>${sum.skin_assessments.length}</b><span>висновків LUMI AI</span></div>
     </div>
     <h3 class="sub-title">Виконання по кроках</h3>
     <ul class="step-bars">
-      ${st.by_step
-        .map(
-          (s) => `<li><span>${s.time === 'morning' ? 'Ранок' : 'Вечір'} · ${esc(s.step)}</span><div class="bar"><i style="width:${s.percent}%"></i></div><b>${s.percent}%</b></li>`,
-        )
+      ${r.habits
+        .map((h) => `<li><span>${esc(h.name)}</span><div class="bar"><i style="width:${h.percent}%"></i></div><b>${h.percent}%</b></li>`)
         .join('')}
-    </ul>`;
+    </ul>
+    ${
+      sum.skin_assessments.length
+        ? `<h3 class="sub-title">Стан шкіри за місяць (LUMI AI)</h3>
+    <ul class="list">${sum.skin_assessments
+      .map((a) => {
+        const [tone, label] = TREND[a.trend] || ['muted', esc(a.trend)];
+        return `<li class="list-item"><span class="badge ${tone}">${label}</span><span class="grow small">${esc(a.summary)}</span><span class="muted small">${formatDate(a.created_at)}</span></li>`;
+      })
+      .join('')}</ul>`
+        : ''
+    }`;
 }
 
 export function renderReports(root) {
@@ -77,15 +92,15 @@ export function renderReports(root) {
     const box = root.querySelector('#report');
     box.innerHTML = skeletonRows(4);
     try {
-      const st = await getRoutineStats(user.id, { month });
-      box.innerHTML = st.active_days
-        ? statsBlock(st)
+      const sum = await getMonthlySummary(user.id, month);
+      box.innerHTML = sum.active_days
+        ? statsBlock(sum)
         : emptyState({ ic: 'file', title: 'За цей місяць даних немає', text: 'Відмічай кроки рутини — і тут з’явиться звіт.' });
     } catch (err) {
       box.innerHTML = emptyState({
         ic: 'warn',
         title: apiMissing(err) ? 'Статистика ще не підключена' : 'Не вдалося завантажити',
-        text: apiMissing(err) ? 'Потрібен ендпоінт GET /main/routine/stats (#259).' : errorText(err),
+        text: apiMissing(err) ? 'Потрібен ендпоінт GET /reports/summary з гілки Даші (#259).' : errorText(err),
       });
     }
   };
@@ -110,21 +125,15 @@ export async function renderReportPrint(root) {
   root.innerHTML = `<main class="print-report">${skeletonRows(4)}</main>`;
   const box = root.querySelector('.print-report');
   try {
-    const st = await getRoutineStats(user.id, { month });
+    const sum = await getMonthlySummary(user.id, month);
+    const r = sum.routine;
     box.innerHTML = `
       <header class="print-head">
         <div><b class="print-logo">LUMI</b><span>Clean code, clean face</span></div>
         <div class="print-meta">Звіт про догляд<br /><b>${monthName(month)}</b><br />${esc(user.username || '')}</div>
       </header>
-      <p class="muted">Період: ${st.from} — ${st.to}. Дані з твоїх щоденних відміток рутини.</p>
-      ${statsBlock(st)}
-      <h3 class="sub-title">По днях</h3>
-      <table class="table print-table">
-        <thead><tr><th>Дата</th><th>Виконано</th><th>%</th><th>Тренд</th></tr></thead>
-        <tbody>${st.daily
-          .map((d) => `<tr><td>${d.date}</td><td>${d.done} з ${d.total}</td><td>${d.percent}%</td><td>${{ progress: '↑ прогрес', stable: '→ стабільно', regress: '↓ регрес' }[d.trend] || '—'}</td></tr>`)
-          .join('')}</tbody>
-      </table>
+      <p class="muted">${r.from ? `Період: ${formatDate(r.from)} — ${formatDate(r.to)}.` : 'За цей місяць рутина ще не велась.'} Дані з твоїх щоденних відміток рутини.</p>
+      ${statsBlock(sum)}
       <p class="hint">Сформовано ${new Date().toLocaleString('uk-UA')}. Поради LUMI не замінюють консультацію дерматолога.</p>
       <div class="no-print form-actions">
         <button class="btn btn-primary" type="button" id="print">${icon('download', 18)} Зберегти як PDF</button>

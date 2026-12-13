@@ -4,9 +4,11 @@
 // 3. Графік виконання по днях із трендом прогрес/стабільно/регрес (FR-34).
 // 4. Календар догляду за 5 тижнів (теплова карта), сильні й слабкі кроки з порадами.
 // 5. Досягнення і висновок LUMI AI про стан шкіри (#224).
+// Бекенд Даші: GET /progress/routine?period=7|30 (#221), /reports/summary?month= (#259), /users/{id}/streak (#126).
+// Графік і календар малюються з поля routine.daily (пропозиція до #221); поки його немає — показуємо пояснення.
 import { getSession } from '../api/auth.js';
 import { getStreak } from '../api/user.js';
-import { getRoutineStats, getTodayRoutine, getSkinProgress } from '../api/pages.js';
+import { getRoutineProgress, getMonthlySummary, getTodayRoutine, getSkinProgress } from '../api/pages.js';
 import { appShell, bindAppShell, guestGate } from '../components/app-nav.js';
 import { icon, esc, pageHead, emptyState, skeletonRows, errorText, formatDate, apiMissing } from '../components/ui.js';
 import '../styles/progress.css';
@@ -97,20 +99,48 @@ export function renderProgress(root) {
   load(root, user);
 }
 
+// Відповідь /progress/routine → дані для сторінки
+function normalize(r) {
+  if (!r) return null;
+  let prev = null;
+  const daily = Array.isArray(r.daily)
+    ? r.daily.map((d) => {
+        const percent = d.percent ?? (d.total ? Math.round((d.done * 100) / d.total) : 0);
+        const trend = prev === null ? null : d.done > prev ? 'progress' : d.done < prev ? 'regress' : 'stable';
+        prev = d.done;
+        return { ...d, percent, trend };
+      })
+    : null;
+  return {
+    ...r,
+    daily,
+    by_step: (r.habits || []).map((h) => ({
+      step_id: h.step_id,
+      time: h.step_id.startsWith('morning') ? 'morning' : 'evening',
+      step: ((n) => n.charAt(0).toUpperCase() + n.slice(1))(h.name.replace(/^(Ранок|Вечір):\s*/, '')),
+      percent: h.percent,
+    })),
+  };
+}
+
 async function load(root, user) {
-  // 60 днів — для календаря, смужки тижня, досягнень і порівняння з попереднім періодом
-  const [streakRes, todayRes, longRes] = await Promise.allSettled([
+  const month = new Date().toISOString().slice(0, 7);
+  const [streakRes, todayRes, weekRes, monthRes, summaryRes] = await Promise.allSettled([
     getStreak(user.id),
     getTodayRoutine(user.id),
-    getRoutineStats(user.id, { days: 60 }),
+    getRoutineProgress(user.id, 7),
+    getRoutineProgress(user.id, 30),
+    getMonthlySummary(user.id, month),
   ]);
   const streak = streakRes.value?.streak ?? 0;
   const today = todayRes.value;
-  const long = longRes.value;
+  const periods = { 7: normalize(weekRes.value), 30: normalize(monthRes.value) };
+  const err = weekRes.reason || monthRes.reason;
+  const bestStreak = Math.max(streak, summaryRes.value?.best_streak || 0);
 
-  paintHero(root, streak, today, long);
-  paintCalendar(root, long, longRes.reason);
-  paintAchievements(root, streak, long, longRes.reason);
+  paintHero(root, streak, today, periods[30]);
+  paintCalendar(root, periods[30], err);
+  paintAchievements(root, { streak, bestStreak, today, week: periods[7], month: periods[30] });
 
   const seg = root.querySelectorAll('[data-days]');
   const pick = (days) => {
@@ -119,7 +149,7 @@ async function load(root, user) {
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', String(on));
     });
-    paintAdherence(root, user, days, long, longRes.reason);
+    paintAdherence(root, days, periods, err);
   };
   seg.forEach((b) => b.addEventListener('click', () => pick(Number(b.dataset.days))));
   pick(7);
@@ -236,25 +266,18 @@ function insights(st) {
   return items.length ? `<ul class="insights">${items.join('')}</ul>` : '';
 }
 
-async function paintAdherence(root, user, days, long, longErr) {
+function paintAdherence(root, days, periods, err) {
   const box = root.querySelector('#adherence');
-  if (!long) {
+  const st = periods[days];
+  if (!st) {
     box.innerHTML = emptyState({
       ic: 'chart',
-      title: apiMissing(longErr) ? 'Статистика ще не підключена' : 'Не вдалося завантажити',
-      text: apiMissing(longErr) ? 'Потрібен ендпоінт GET /main/routine/stats у бекенді (файл routine_stats.py).' : errorText(longErr),
+      title: apiMissing(err) ? 'Статистика ще не підключена' : 'Не вдалося завантажити',
+      text: apiMissing(err) ? 'Потрібен ендпоінт GET /progress/routine з гілки Даші (#221).' : errorText(err),
     });
     return;
   }
-  box.innerHTML = skeletonRows(4);
-  let st;
-  try {
-    st = await getRoutineStats(user.id, { days });
-  } catch (err) {
-    box.innerHTML = emptyState({ ic: 'warn', title: 'Не вдалося завантажити', text: errorText(err) });
-    return;
-  }
-  if (!st.active_days) {
+  if (!st.total_percent) {
     box.innerHTML = emptyState({
       ic: 'list',
       title: 'Поки немає відміток',
@@ -263,13 +286,19 @@ async function paintAdherence(root, user, days, long, longErr) {
     });
     return;
   }
-  // порівняння з попереднім таким самим періодом
-  const prev = long.daily.slice(-2 * days, -days);
-  const delta = prev.length === days ? st.total_percent - avg(prev) : null;
+  // 7 днів порівнюємо із середнім за 30 днів
+  const other = periods[30];
+  const delta = days === 7 && other && other.counted_days > 7 ? st.total_percent - other.total_percent : null;
   const deltaBadge =
     delta === null
       ? ''
-      : `<span class="badge ${delta > 0 ? 'ok' : delta < 0 ? 'bad' : 'muted'}">${delta > 0 ? '↑' : delta < 0 ? '↓' : '→'} ${Math.abs(delta)}% до попередніх ${days} днів</span>`;
+      : `<span class="badge ${delta > 0 ? 'ok' : delta < 0 ? 'bad' : 'muted'}">${delta > 0 ? '↑' : delta < 0 ? '↓' : '→'} ${Math.abs(delta)}% до середнього за 30 днів</span>`;
+  const counted =
+    st.counted_days < days
+      ? `<p class="muted small">Рахуємо з ${formatDate(st.from)} — дня, коли з’явилась твоя рутина (${st.counted_days} ${dayWord(st.counted_days)}).</p>`
+      : `<p class="muted small">За останні ${st.counted_days} ${dayWord(st.counted_days)}</p>`;
+  const activeDays = st.daily ? st.daily.filter((d) => d.done > 0).length : null;
+  const fullDays = st.daily ? st.daily.filter((d) => d.percent === 100).length : null;
 
   box.innerHTML = `
     <div class="adh-top">
@@ -280,13 +309,18 @@ async function paintAdherence(root, user, days, long, longErr) {
       </div>
       <div class="adh-facts">
         ${deltaBadge}
-        <p><b>${st.active_days}</b> з ${st.days} днів з відмітками</p>
-        <p><b>${st.full_days}</b> ${st.full_days === 1 ? 'ідеальний день' : 'ідеальних днів'} — уся рутина</p>
+        ${counted}
+        ${activeDays !== null ? `<p><b>${activeDays}</b> з ${st.daily.length} днів з відмітками</p>` : ''}
+        ${fullDays !== null ? `<p><b>${fullDays}</b> ${fullDays === 1 ? 'ідеальний день' : 'ідеальних днів'} — уся рутина</p>` : ''}
       </div>
     </div>
-    <h3 class="sub-title">По днях</h3>
+    ${
+      st.daily
+        ? `<h3 class="sub-title">По днях</h3>
     ${chart(st.daily, box.clientWidth)}
-    <p class="hint legend"><span class="pt-key ok"></span> прогрес <span class="pt-key muted"></span> стабільно <span class="pt-key bad"></span> регрес — порівняно з попереднім днем</p>
+    <p class="hint legend"><span class="pt-key ok"></span> прогрес <span class="pt-key muted"></span> стабільно <span class="pt-key bad"></span> регрес — порівняно з попереднім днем</p>`
+        : ''
+    }
     ${insights(st)}
     <h3 class="sub-title">По кроках</h3>
     <ul class="step-bars">
@@ -306,8 +340,12 @@ async function paintAdherence(root, user, days, long, longErr) {
 // ---------- 4. календар (5 тижнів, від понеділка) ----------
 function paintCalendar(root, long, err) {
   const box = root.querySelector('#calendar');
-  if (!long) {
-    box.innerHTML = emptyState({ ic: 'list', title: apiMissing(err) ? 'Календар з’явиться разом зі статистикою' : 'Не вдалося завантажити', text: apiMissing(err) ? '' : errorText(err) });
+  if (!long?.daily) {
+    box.innerHTML = emptyState({
+      ic: 'list',
+      title: 'Календар з’явиться разом з денною статистикою',
+      text: long ? 'Бекенду потрібно віддавати по-денні відмітки (поле daily у /progress/routine).' : apiMissing(err) ? '' : errorText(err),
+    });
     return;
   }
   const byDate = Object.fromEntries(long.daily.map((d) => [d.date, d]));
@@ -336,24 +374,21 @@ function paintCalendar(root, long, err) {
 }
 
 // ---------- 5. досягнення ----------
-function paintAchievements(root, streak, long, err) {
+function paintAchievements(root, { streak, bestStreak, today, week, month }) {
   const box = root.querySelector('#achievements');
-  const daily = long?.daily || [];
-  const active = daily.filter((d) => d.done > 0).length;
-  const full = daily.filter((d) => d.percent === 100).length;
-  const best = Math.max(streak, long?.best_streak || 0);
-  const lastWeek = daily.slice(-7);
+  const fullToday = today?.total && today.done_count === today.total;
+  const fullDays = month?.daily ? month.daily.filter((d) => d.percent === 100).length : fullToday ? 1 : 0;
   const list = [
-    ['drop', 'Перший крок', 'Відміть рутину вперше', active > 0 || streak > 0],
-    ['fire', '3 дні поспіль', 'Серія з трьох днів', best >= 3],
-    ['fire', 'Тиждень поспіль', 'Серія з семи днів', best >= 7],
-    ['check', 'Ідеальний день', 'Уся рутина за день', full >= 1],
-    ['star', '10 ідеальних днів', 'За останні 60 днів', full >= 10],
-    ['sun', 'Стабільний тиждень', 'Кожен день останнього тижня', lastWeek.length === 7 && lastWeek.every((d) => d.done > 0)],
+    ['drop', 'Перший крок', 'Відміть рутину вперше', streak > 0 || (month?.total_percent || 0) > 0 || (today?.done_count || 0) > 0],
+    ['fire', '3 дні поспіль', 'Серія з трьох днів', bestStreak >= 3],
+    ['fire', 'Тиждень поспіль', 'Серія з семи днів', bestStreak >= 7],
+    ['check', 'Ідеальний день', 'Уся рутина за день', fullDays >= 1 || fullToday],
+    ['sun', 'Ранкова пташка', 'Ранок ≥ 80% за тиждень', (week?.morning_percent || 0) >= 80],
+    ['moon', 'Вечірній ритуал', 'Вечір ≥ 80% за тиждень', (week?.evening_percent || 0) >= 80],
   ];
-  const got = list.filter((a) => a[3]).length;
+  const got = list.filter((x) => x[3]).length;
   box.innerHTML = `
-    <p class="muted small">Отримано ${got} з ${list.length}${!long && apiMissing(err) ? ' · частина досягнень рахується після підключення статистики' : ''}</p>
+    <p class="muted small">Отримано ${got} з ${list.length}</p>
     <ul class="badges">
       ${list
         .map(
