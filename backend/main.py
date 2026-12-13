@@ -24,6 +24,8 @@ from settings import router as settings_router
 from contact import router as contact_router
 from ratings import router as ratings_router
 from products import router as products_router
+from progress import router as progress_router
+from reports import router as reports_router
 
 app = FastAPI(title="LUMI API", description="Backend для платформи догляду за шкірою LUMI")
 
@@ -49,6 +51,8 @@ app.include_router(settings_router)
 app.include_router(contact_router)
 app.include_router(ratings_router)
 app.include_router(products_router)
+app.include_router(progress_router)
+app.include_router(reports_router)
 
 # фото постів Share Profile
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
@@ -72,6 +76,7 @@ PAGE_FIELD_ERRORS = {
     "message": "Повідомлення — від 1 до 100 символів",
     "stars": "Оцінка — від 1 до 5 зірок",
     "review": "Відгук — до 30 символів",
+    "search": "Введи щонайменше 2 символи",
 }
 
 

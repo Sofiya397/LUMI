@@ -180,3 +180,61 @@ def test_ratings(client, user):
     assert client.get(f"/ratings/me?user_id={uid}").json()["stars"] == 4
     assert client.post(f"/ratings?user_id={uid}", json={"stars": 6}).status_code == 422
     assert client.post(f"/ratings?user_id={uid}", json={"stars": 3, "review": "x" * 31}).status_code == 422
+
+
+# ---------- #193 #196 #202 #208 Scan ----------
+def test_product_search(client):
+    items = client.get("/products?search=cera&limit=5").json()
+    assert 0 < len(items) <= 5
+    assert set(items[0]) == {"id", "brand", "name", "price", "image_url"}
+    assert all("cera" in (i["brand"] + i["name"]).lower() for i in items)
+    assert client.get("/products?search=c").status_code == 422
+
+
+def test_product_by_barcode_and_details(client, user):
+    product = client.get("/products/1").json()
+    assert product["id"] == 1 and "ingredients" in product and "is_safe" not in product  # гість
+    assert client.get(f"/products/barcode/{product['barcode']}").json()["id"] == 1
+    assert client.get("/products/barcode/0000000000000").status_code == 404
+    assert client.get("/products/999999").status_code == 404
+
+    uid = user["id"]
+    client.post(f"/sendAnswers?user_id={uid}", json=ANSWERS)
+    card = client.get(f"/products/1?user_id={uid}").json()
+    assert card["is_safe"] is False and card["reasons"]
+
+
+def test_recently_viewed(client, user):
+    uid = user["id"]
+    for pid in (3, 4, 3):  # повторний перегляд піднімає продукт нагору
+        client.get(f"/products/{pid}?user_id={uid}")
+    recent = client.get(f"/products/recent?user_id={uid}").json()
+    assert [p["id"] for p in recent] == [3, 4]
+
+
+# ---------- #221 Progress ----------
+def test_routine_adherence(client, user):
+    uid = user["id"]
+    client.post(f"/sendAnswers?user_id={uid}", json=ANSWERS)
+    client.post(f"/main/routine/check?user_id={uid}", json={"step_id": "morning_spf", "done": True})
+    r = client.get(f"/progress/routine?user_id={uid}&period=7").json()
+    # тест пройдено сьогодні, тож рахується лише один день
+    assert r["counted_days"] == 1 and r["morning_percent"] == 25 and r["total_percent"] > 0
+    spf = next(h for h in r["habits"] if h["step_id"] == "morning_spf")
+    assert spf["percent"] == 100 and spf["name"] == "Ранок: захист від сонця"
+    assert client.get(f"/progress/routine?user_id={uid}&period=30").status_code == 200
+    assert client.get(f"/progress/routine?user_id={uid}&period=14").status_code == 422
+
+
+# ---------- #259 Reports ----------
+def test_monthly_summary(client, user):
+    from datetime import date
+    uid = user["id"]
+    client.post(f"/sendAnswers?user_id={uid}", json=ANSWERS)
+    client.post(f"/main/routine/check?user_id={uid}", json={"step_id": "evening_cleanse", "done": True})
+    month = date.today().strftime("%Y-%m")
+    r = client.get(f"/reports/summary?user_id={uid}&month={month}").json()
+    assert r["active_days"] == 1 and r["best_streak"] == 1 and r["routine"]["evening_percent"] > 0
+    assert r["skin_assessments"] == []
+    assert client.get(f"/reports/summary?user_id={uid}&month=2026-13").status_code == 422
+    assert client.get(f"/reports/summary?user_id={uid}&month=2099-01").status_code == 422

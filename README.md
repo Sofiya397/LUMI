@@ -87,6 +87,9 @@ npm run dev
 | GET / PUT | `/users/me/settings?user_id=` | тема, мова, нагадування |
 | POST / GET | `/contact`, `/settings/support-email` | звернення в підтримку, email підтримки |
 | POST / GET | `/ratings?user_id=`, `/ratings/me?user_id=` | оцінка застосунку |
+| GET | `/products?search=`, `/products/barcode/{code}`, `/products/{id}?user_id=`, `/products/recent?user_id=` | пошук, штрих-код, картка продукту, нещодавно переглянуті |
+| GET | `/progress/routine?user_id=&period=7\|30` | відсоток виконання рутини |
+| GET | `/reports/summary?user_id=&month=YYYY-MM` | статистика за місяць |
 
 ## Структура бекенду
 
@@ -111,6 +114,9 @@ npm run dev
 | `settings.py` | Settings: профіль, пароль, налаштування |
 | `contact.py` | Contact Us |
 | `ratings.py` | Rate Us |
+| `products.py` | Scan: пошук, штрих-код, картка, нещодавно переглянуті |
+| `progress.py` | Progress: виконання рутини |
+| `reports.py` | Reports: статистика за місяць |
 | `tests/` | автотести pytest |
 
 ## Документація
