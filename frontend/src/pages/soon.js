@@ -4,10 +4,6 @@ import { getSession } from '../api/auth.js';
 import { appShell, bindAppShell, guestGate } from '../components/app-nav.js';
 
 const PAGES = {
-  scan: {
-    title: 'Аналіз складу',
-    text: 'Знайди засіб за назвою, штрих-кодом або фото — LUMI покаже склад і чи підходить він тобі.',
-  },
   feed: {
     title: 'Спільнота',
     text: 'Діліться результатами догляду й улюбленими засобами.',

@@ -13,6 +13,8 @@ import { renderContact } from './pages/contact.js';
 import { renderRate } from './pages/rate.js';
 import { renderAbout } from './pages/about.js';
 import { renderPrivacyPolicy } from './pages/privacy-policy.js';
+import { renderScan } from './pages/scan.js';
+import { renderFavourites } from './pages/favourites.js';
 
 const ROUTES = {
   welcome: (root) => renderWelcome(root),
@@ -22,12 +24,13 @@ const ROUTES = {
   quiz: (root) => renderQuiz(root),
   results: (root) => renderResults(root),
   profile: (root) => renderProfile(root),
-  scan: (root) => renderSoon(root, 'scan'),
+  scan: (root) => renderScan(root),
   feed: (root) => renderSoon(root, 'feed'),
   progress: (root) => renderSoon(root, 'progress'),
   // розділи, що відкриваються з профілю (#6)
   settings: (root) => renderSettings(root),
   privacy: (root) => renderSettings(root), // старе посилання «Мої дані» → згоди тепер у Налаштуваннях
+  favourites: (root) => renderFavourites(root),
   routine: (root) => renderSoon(root, 'routine'),
   reports: (root) => renderSoon(root, 'reports'),
   support: (root) => renderContact(root),

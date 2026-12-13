@@ -1,6 +1,6 @@
 // Запити для сторінок з профілю, Scan, Progress, Share Profile і адмін-панелі.
 // Бекенд ідентифікує користувача параметром ?user_id= (як в усьому API LUMI).
-import { request } from './client.js';
+import { request, upload } from './client.js';
 
 const q = (params) => {
   const s = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ''));
@@ -26,3 +26,23 @@ export const getSupportEmail = () => request('/settings/support-email');
 // ---------- Rate Us (#283) ----------
 export const saveRating = (userId, body) => request(`/ratings${q({ user_id: userId })}`, { method: 'POST', body });
 export const getMyRating = (userId) => request(`/ratings/me${q({ user_id: userId })}`);
+
+// ---------- My Favourite (#211, #267, #270) ----------
+export const getFavourites = (userId) => request(`/favourites${q({ user_id: userId })}`);
+export const addFavourite = (userId, productId) =>
+  request(`/favourites${q({ user_id: userId })}`, { method: 'POST', body: { product_id: Number(productId) } });
+export const removeFavourite = (userId, productId) =>
+  request(`/favourites/${encodeURIComponent(productId)}${q({ user_id: userId })}`, { method: 'DELETE' });
+
+// ---------- Scan / продукти (#188, #180, #181) ----------
+// Пошук і картка продукту — ендпоінти Даші (#191, #194, #200). Поки їх немає, сторінка покаже підказку.
+export const searchProducts = (query, limit = 20) => request(`/products${q({ search: query, limit })}`);
+export const getProductByBarcode = (code) => request(`/products/barcode/${encodeURIComponent(code)}`);
+export const getProduct = (id) => request(`/products/${encodeURIComponent(id)}`);
+export const getProductSafety = (userId, productId) =>
+  request(`/ai/products/${encodeURIComponent(productId)}/safety${q({ user_id: userId })}`);
+export const recognizeProduct = (userId, file) => {
+  const form = new FormData();
+  form.append('file', file);
+  return upload(`/products/recognize${q({ user_id: userId })}`, form);
+};
