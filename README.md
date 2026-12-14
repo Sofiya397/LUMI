@@ -90,6 +90,9 @@ npm run dev
 | GET | `/products?search=`, `/products/barcode/{code}`, `/products/{id}?user_id=`, `/products/recent?user_id=` | пошук, штрих-код, картка продукту, нещодавно переглянуті |
 | GET | `/progress/routine?user_id=&period=7\|30` | відсоток виконання рутини, по днях (`daily`) |
 | GET | `/reports/summary?user_id=&month=YYYY-MM` | статистика за місяць |
+| GET | `/reports/pdf?user_id=&month=YYYY-MM&download=true\|false` | PDF-звіт за місяць |
+| GET | `/main/completeness?user_id=`, `/main/reminder?user_id=&tz=Europe/Kyiv` | виконання рутини за сьогодні, нагадування |
+| GET | `/admin/ratings/stats?user_id=` | статистика оцінок (лише admin) |
 
 ## Структура бекенду
 
@@ -116,7 +119,8 @@ npm run dev
 | `ratings.py` | Rate Us |
 | `products.py` | Scan: пошук, штрих-код, картка, нещодавно переглянуті |
 | `progress.py` | Progress: виконання рутини |
-| `reports.py` | Reports: статистика за місяць |
+| `reports.py` | Reports: статистика за місяць і PDF (шрифти в `fonts/`) |
+| `main_page.py` | головна: виконання рутини за сьогодні, нагадування |
 | `tests/` | автотести pytest |
 
 ## Документація

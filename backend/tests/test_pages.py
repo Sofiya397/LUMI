@@ -290,3 +290,18 @@ def test_ratings_stats(client, user):
     assert 1 <= r["average"] <= 5
     assert r["reviews"][0]["review"] == "Топ" and r["reviews"][0]["username"] == "Тест"
     assert client.get(f"/admin/ratings/stats?user_id={user['id']}").status_code == 403
+
+
+# ---------- #262 Reports: PDF ----------
+def test_monthly_pdf(client, user):
+    from datetime import date
+    uid = user["id"]
+    client.post(f"/sendAnswers?user_id={uid}", json=ANSWERS)
+    client.post(f"/main/routine/check?user_id={uid}", json={"step_id": "morning_spf", "done": True})
+    month = date.today().strftime("%Y-%m")
+    r = client.get(f"/reports/pdf?user_id={uid}&month={month}")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
+    assert r.content.startswith(b"%PDF") and r.headers["content-disposition"].startswith("inline")
+    r = client.get(f"/reports/pdf?user_id={uid}&month={month}&download=true")
+    assert r.headers["content-disposition"] == f'attachment; filename="lumi-report-{month}.pdf"'
+    assert client.get(f"/reports/pdf?user_id={uid}&month=2026-13").status_code == 422
