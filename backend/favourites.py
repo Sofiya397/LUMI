@@ -6,7 +6,7 @@ True — підходить, False — є позначки, які можуть 
 """
 import sqlite3
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -15,6 +15,28 @@ from database import get_connection
 from skin_profile import get_skin_profile
 
 router = APIRouter(prefix="/favourites", tags=["My Favourite"])
+
+
+# ---------- #254: перебудова рутини з улюблених після їх зміни ----------
+# Рутину з улюблених складає LUMI AI (#251, lumi_ai.build_routine). Перебудова йде у фоні,
+# щоб відповідь на додавання чи видалення не чекала на ШІ. Якщо модуля #251 ще немає —
+# нічого не робимо. Відмітки виконання за минулі дні (routine_checks, #99) не чіпаються.
+def _routine_module():
+    try:
+        import lumi_ai
+    except ImportError:
+        return None
+    return lumi_ai if hasattr(lumi_ai, "build_routine") else None
+
+
+def rebuild_routine(user_id: int):
+    module = _routine_module()
+    if module is None:
+        return
+    try:
+        module.build_routine(user_id)
+    except Exception as error:  # немає улюблених, згоди чи LUMI AI недоступний — рутина лишається як є
+        print(f"[favourites] рутину користувача {user_id} не перебудовано: {getattr(error, 'detail', error)}")
 
 
 class FavouriteAdd(BaseModel):
@@ -58,7 +80,7 @@ def is_safe_for_profile(effects: str, profile) -> bool | None:
 
 
 @router.post("", status_code=201)
-def add_favourite(user_id: int, data: FavouriteAdd):
+def add_favourite(user_id: int, data: FavouriteAdd, background: BackgroundTasks):
     conn = get_connection()
     try:
         get_user_or_404(conn, user_id)
@@ -75,6 +97,7 @@ def add_favourite(user_id: int, data: FavouriteAdd):
             raise HTTPException(status_code=409, detail="Продукт уже в улюблених")
     finally:
         conn.close()
+    background.add_task(rebuild_routine, user_id)
     return {"message": "Продукт додано в улюблені", "product_id": data.product_id}
 
 
@@ -109,7 +132,7 @@ def list_favourites(user_id: int):
 
 
 @router.delete("/{product_id}")
-def delete_favourite(product_id: int, user_id: int):
+def delete_favourite(product_id: int, user_id: int, background: BackgroundTasks):
     conn = get_connection()
     try:
         get_user_or_404(conn, user_id)
@@ -122,5 +145,9 @@ def delete_favourite(product_id: int, user_id: int):
         conn.close()
     if cursor.rowcount == 0:
         raise HTTPException(status_code=404, detail="Продукту немає в улюблених")
-    # Перебудову рутини після зміни улюблених робить #254 (My Routine).
+    module = _routine_module()
+    if module is not None:
+        # кроки видаленого продукту прибираються одразу, ще до відповіді ШІ
+        module.remove_product_from_routine(user_id, product_id)
+        background.add_task(rebuild_routine, user_id)
     return {"message": "Продукт видалено з улюблених", "product_id": product_id}

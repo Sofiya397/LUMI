@@ -305,3 +305,17 @@ def test_monthly_pdf(client, user):
     r = client.get(f"/reports/pdf?user_id={uid}&month={month}&download=true")
     assert r.headers["content-disposition"] == f'attachment; filename="lumi-report-{month}.pdf"'
     assert client.get(f"/reports/pdf?user_id={uid}&month=2026-13").status_code == 422
+
+
+# ---------- #254 перебудова рутини після зміни улюблених ----------
+def test_routine_rebuild_on_favourites_change(client, user, monkeypatch):
+    import lumi_ai
+    calls = []
+    monkeypatch.setattr(lumi_ai, "build_routine", lambda uid: calls.append(("build", uid)), raising=False)
+    monkeypatch.setattr(lumi_ai, "remove_product_from_routine",
+                        lambda uid, pid: calls.append(("remove", uid, pid)), raising=False)
+    uid = user["id"]
+    client.post(f"/favourites?user_id={uid}", json={"product_id": 5})
+    assert calls == [("build", uid)]
+    client.delete(f"/favourites/5?user_id={uid}")
+    assert calls[1:] == [("remove", uid, 5), ("build", uid)]  # спершу прибрати, потім перебудувати
