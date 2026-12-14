@@ -36,3 +36,28 @@ def list_users(admin_id: int = Depends(require_admin)):
     finally:
         conn.close()
     return [dict(r) for r in rows]
+
+
+# ---------- #303: зміна email підтримки (тільки admin) ----------
+from pydantic import BaseModel, EmailStr
+
+
+class SupportEmailUpdate(BaseModel):
+    email: EmailStr
+
+
+@router.put("/settings/support-email")
+def update_support_email(data: SupportEmailUpdate, admin_id: int = Depends(require_admin)):
+    """Оновлює support_email в app_settings (#303). Невірний email → 422."""
+    from audit import log_event
+    from contact import set_app_setting
+
+    email = data.email.lower()
+    conn = get_connection()
+    try:
+        set_app_setting(conn, "support_email", email)
+        conn.commit()
+    finally:
+        conn.close()
+    log_event(admin_id, "settings_updated", "app_settings", "success", reason="support_email")
+    return {"message": "Email підтримки оновлено", "support_email": email}
