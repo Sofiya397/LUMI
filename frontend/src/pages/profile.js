@@ -15,6 +15,7 @@ const ICONS = {
   reports: '<path d="M4 20h16M7 16v-4M12 16V8M17 16v-6"/>',
   support: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M9.5 10a2.5 2.5 0 0 1 4.8 1c0 1.5-2.3 2-2.3 3M12 17h.01"/>',
   rate: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+  about: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
   privacy: '<path d="M12 3 5 6v5.5c0 4.3 3 7.8 7 9.5 4-1.7 7-5.2 7-9.5V6z"/><path d="m9 12 2.2 2.2L15.5 10"/>',
   fire: '<path d="M12 21c4 0 7-2.8 7-6.8 0-3.2-2-5.7-3.6-7.2.1 1.9-.9 3.4-2.3 3.4C13 7.6 11.5 5 9 3c.3 3-3 5.4-3 10.2C6 18.2 8.6 21 12 21z"/>',
   drop: '<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>',
@@ -36,6 +37,7 @@ const LINKS = [
   { href: '#reports', icon: 'reports', title: 'Звіт за місяць', text: 'Як ти дотримувалась догляду' },
   { href: '#support', icon: 'support', title: 'Підтримка LUMI', text: 'Напиши нам, якщо щось не так' },
   { href: '#rate', icon: 'rate', title: 'Оцінка сервісу', text: 'Розкажи, як тобі LUMI' },
+  { href: '#about', icon: 'about', title: 'Про LUMI', text: 'Ідея, команда і як ми бережемо дані' },
 ];
 
 function linksList() {

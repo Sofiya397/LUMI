@@ -9,6 +9,9 @@ import { renderResults } from './pages/results.js';
 import { renderSoon } from './pages/soon.js';
 import { renderProfile } from './pages/profile.js';
 import { renderSettings } from './pages/settings.js';
+import { renderContact } from './pages/contact.js';
+import { renderRate } from './pages/rate.js';
+import { renderAbout } from './pages/about.js';
 import { renderPrivacyPolicy } from './pages/privacy-policy.js';
 
 const ROUTES = {
@@ -27,8 +30,9 @@ const ROUTES = {
   privacy: (root) => renderSettings(root), // старе посилання «Мої дані» → згоди тепер у Налаштуваннях
   routine: (root) => renderSoon(root, 'routine'),
   reports: (root) => renderSoon(root, 'reports'),
-  support: (root) => renderSoon(root, 'support'),
-  rate: (root) => renderSoon(root, 'rate'),
+  support: (root) => renderContact(root),
+  rate: (root) => renderRate(root),
+  about: (root) => renderAbout(root),
   'privacy-policy': (root) => renderPrivacyPolicy(root),
 };
 

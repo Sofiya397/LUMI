@@ -24,14 +24,6 @@ const PAGES = {
     title: 'Звіти',
     text: 'Підсумки догляду за місяць і PDF-звіт.',
   },
-  support: {
-    title: 'Підтримка LUMI',
-    text: 'Напиши нам, якщо щось не працює.',
-  },
-  rate: {
-    title: 'Оцінка сервісу',
-    text: 'Розкажи, як тобі LUMI.',
-  },
 };
 
 // розділи з особистими даними — лише з акаунтом
@@ -42,7 +34,7 @@ const PRIVATE = {
 };
 
 // розділи, що відкриваються з профілю: у меню підсвічується «Профіль»
-const FROM_PROFILE = ['routine', 'reports', 'support', 'rate'];
+const FROM_PROFILE = ['routine', 'reports'];
 
 const SPARK =
   '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>';
