@@ -8,6 +8,16 @@ import { renderQuiz } from './pages/quiz.js';
 import { renderResults } from './pages/results.js';
 import { renderSoon } from './pages/soon.js';
 import { renderProfile } from './pages/profile.js';
+import { renderSettings } from './pages/settings.js';
+import { renderContact } from './pages/contact.js';
+import { renderRate } from './pages/rate.js';
+import { renderAbout } from './pages/about.js';
+import { renderPrivacyPolicy } from './pages/privacy-policy.js';
+import { renderScan } from './pages/scan.js';
+import { renderFavourites } from './pages/favourites.js';
+import { renderRoutine } from './pages/routine.js';
+import { renderProgress } from './pages/progress.js';
+import { renderReports, renderReportPrint } from './pages/reports.js';
 
 const ROUTES = {
   welcome: (root) => renderWelcome(root),
@@ -17,17 +27,20 @@ const ROUTES = {
   quiz: (root) => renderQuiz(root),
   results: (root) => renderResults(root),
   profile: (root) => renderProfile(root),
-  // розділи меню, які ще в роботі
-  scan: (root) => renderSoon(root, 'scan'),
+  scan: (root) => renderScan(root),
   feed: (root) => renderSoon(root, 'feed'),
-  progress: (root) => renderSoon(root, 'progress'),
-  privacy: (root) => renderSoon(root, 'privacy'),
+  progress: (root) => renderProgress(root),
   // розділи, що відкриваються з профілю (#6)
-  settings: (root) => renderSoon(root, 'settings'),
-  routine: (root) => renderSoon(root, 'routine'),
-  reports: (root) => renderSoon(root, 'reports'),
-  support: (root) => renderSoon(root, 'support'),
-  rate: (root) => renderSoon(root, 'rate'),
+  settings: (root) => renderSettings(root),
+  privacy: (root) => renderSettings(root), // старе посилання «Мої дані» → згоди тепер у Налаштуваннях
+  favourites: (root) => renderFavourites(root),
+  routine: (root) => renderRoutine(root),
+  reports: (root) => renderReports(root),
+  'report-print': (root) => renderReportPrint(root),
+  support: (root) => renderContact(root),
+  rate: (root) => renderRate(root),
+  about: (root) => renderAbout(root),
+  'privacy-policy': (root) => renderPrivacyPolicy(root),
 };
 
 // при відкритті застосунку — стартова сторінка (#1)
@@ -39,7 +52,8 @@ export function navigate(name) {
 
 export function startRouter(root) {
   const render = () => {
-    const name = location.hash.slice(1);
+    // #scan?id=5 → сторінка scan, параметри читає сама сторінка (hashParams у components/ui.js)
+    const name = location.hash.slice(1).split('?')[0];
     const page = ROUTES[name] || ROUTES[DEFAULT_ROUTE];
     page(root);
     window.scrollTo(0, 0);

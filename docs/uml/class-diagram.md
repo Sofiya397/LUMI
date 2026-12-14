@@ -15,6 +15,8 @@ classDiagram
         +str email
         +str password_hash
         +Role role
+        +str auth_provider
+        +bool is_blocked
         +datetime created_at
     }
 
@@ -69,6 +71,11 @@ classDiagram
         +str ingredients
         +str country
         +str effects
+        +str description
+        +str barcode
+        +int price
+        +str shop_url
+        +str image_url
     }
 
     class DailyLog {
@@ -87,6 +94,7 @@ classDiagram
         +int id
         +int user_id
         +int product_id
+        +datetime added_at
     }
 
     %% ===== Перелічення =====
@@ -110,6 +118,8 @@ classDiagram
         profile_shared
         audit_viewed
         user_deleted
+        profile_updated
+        password_changed
     }
     class AuditResult {
         <<enumeration>>
@@ -194,6 +204,132 @@ classDiagram
     LumiAIService ..> AuditService : log_event
     AuditService ..> AuditLog
     AuditService ..> AccessControl : лише admin
+```
+
+## Сутності сторінок Main, My Favourite, Share Profile, Settings, Contact Us, Rate Us
+
+Додано 12.12.2026 (#99, #188, #211, #229, #232, #237, #242, #267, #270, #275, #278, #283).
+Щоб не перевантажувати картинку, тут не показано зв'язки з основною діаграмою:
+`RoutineService` і `FavouritesService` беруть профіль шкіри через `SkinProfileService` (кроки рутини і `is_safe`),
+`SettingsService` пише зміни профілю і пароля в журнал через `AuditService`.
+Картинка: [class-diagram-pages.png](class-diagram-pages.png).
+
+```mermaid
+classDiagram
+    direction LR
+
+    class User {
+        +int id
+        +str username
+        +str email
+        +str auth_provider
+        +bool is_blocked
+    }
+    class Product {
+        +int id
+        +str name
+        +str brand
+        +str category
+        +str barcode
+        +int price
+        +str shop_url
+        +str image_url
+    }
+    class FavoriteProduct {
+        +int user_id
+        +int product_id
+        +datetime added_at
+    }
+    class RoutineCheck {
+        +int user_id
+        +str step_id
+        +date date
+    }
+    class Post {
+        +int id
+        +int user_id
+        +str image_url
+        +str description
+        +datetime created_at
+        +bool is_deleted
+    }
+    class UserSettings {
+        +int user_id
+        +str theme
+        +str language
+        +bool reminders_enabled
+        +str morning_time
+        +str evening_time
+    }
+    class SupportMessage {
+        +int id
+        +int user_id
+        +str email
+        +str subject
+        +str message
+    }
+    class AppSetting {
+        +str key
+        +str value
+    }
+    class Rating {
+        +int user_id
+        +int stars
+        +str review
+        +datetime updated_at
+    }
+
+    class RoutineService {
+        <<routine.py>>
+        +get_today_routine(user_id) dict
+        +check_routine_step(user_id, step_id, done) dict
+    }
+    class FavouritesService {
+        <<favourites.py>>
+        +add_favourite(user_id, product_id) dict
+        +list_favourites(user_id) list
+        +delete_favourite(user_id, product_id) dict
+    }
+    class PostService {
+        <<posts.py>>
+        +get_feed(page, limit) dict
+        +create_post(user_id, photo, description) dict
+        +delete_post(post_id, user_id) dict
+    }
+    class SettingsService {
+        <<settings.py>>
+        +update_profile(user_id, data) dict
+        +update_password(user_id, data) dict
+        +get_settings / update_settings(user_id) dict
+    }
+    class ContactService {
+        <<contact.py>>
+        +send_support_message(data, user_id) dict
+        +get_support_email() dict
+    }
+    class RatingService {
+        <<ratings.py>>
+        +save_rating(user_id, data) dict
+        +get_my_rating(user_id) dict
+    }
+
+    User "1" --> "0..*" FavoriteProduct : зберігає
+    Product "1" --> "0..*" FavoriteProduct
+    User "1" --> "0..*" RoutineCheck : відмічає кроки
+    User "1" --> "0..*" Post : публікує
+    User "1" --> "0..1" UserSettings : налаштовує
+    User "1" --> "0..1" Rating : оцінює
+    User "0..1" --> "0..*" SupportMessage : пише
+
+    RoutineService ..> RoutineCheck
+    FavouritesService ..> FavoriteProduct
+    FavouritesService ..> Product
+    PostService ..> Post
+    SettingsService ..> User
+    SettingsService ..> UserSettings
+    ContactService ..> SupportMessage
+    ContactService ..> AppSetting : support_email
+    RatingService ..> Rating
 ```
 
 ## Як діаграма відповідає вимогам методички

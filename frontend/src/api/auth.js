@@ -1,6 +1,7 @@
 // Запити, пов'язані з акаунтом.
 //
-// Реєстрація (#16, #21):   POST /register  { username, email, password }
+// Реєстрація (#16, #21):   POST /register  { username, email, password,
+//                            consent_data_processing, consent_ai_profile_sharing }  (#160, #174)
 //   200 → { message, user_id }   400 → email уже існує   422 → { detail: { поле: "текст" } }
 //
 // Вхід (#19, #42):         POST /login     { email, password }
@@ -12,8 +13,17 @@
 //      POST /auth/{provider}/register  { id_token }     → як /register
 import { request } from './client.js';
 
-export function registerUser({ username, email, password }) {
-  return request('/register', { method: 'POST', body: { username, email, password } });
+export function registerUser({ username, email, password, consent = true, consentAi = false }) {
+  return request('/register', {
+    method: 'POST',
+    body: {
+      username,
+      email,
+      password,
+      consent_data_processing: consent,
+      consent_ai_profile_sharing: consentAi,
+    },
+  });
 }
 
 export function loginUser({ email, password }) {

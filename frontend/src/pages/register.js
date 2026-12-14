@@ -47,9 +47,20 @@ export function renderRegister(root) {
             <div class="field">
               <label class="check">
                 <input type="checkbox" id="consent" name="consent" />
-                <span>Погоджуюсь на обробку персональних даних відповідно до Закону України «Про захист персональних даних»</span>
+                <span>Погоджуюсь на обробку персональних даних відповідно до
+                  <a href="#privacy-policy" target="_blank" rel="noopener">Політики обробки даних LUMI</a>
+                  і Закону України «Про захист персональних даних»</span>
               </label>
               <p class="field-error" id="consent-error"></p>
+            </div>
+
+            <div class="field">
+              <label class="check">
+                <input type="checkbox" id="consent_ai" name="consent_ai" />
+                <span>Дозволяю передавати знеособлений профіль шкіри в LUMI AI для персональних порад
+                  (необов’язково, можна змінити в Налаштуваннях).
+                  <a href="#privacy-policy?section=ai" target="_blank" rel="noopener">Що саме передається?</a></span>
+              </label>
             </div>
 
             <p class="alert" id="form-alert" role="alert" hidden></p>
@@ -83,6 +94,7 @@ export function renderRegister(root) {
       email: form.elements.email.value.trim(),
       password: form.elements.password.value,
       consent: form.elements.consent.checked,
+      consentAi: form.elements.consent_ai.checked,
     };
 
     // 1. перевірка на фронті (тексти з #16)

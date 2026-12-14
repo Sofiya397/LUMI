@@ -96,8 +96,7 @@ def ask_lumi_ai(user_id: int, prompt_name: str, data: dict,
                   consumer=CONSUMER, reason="немає згоди ai_profile_sharing")
         raise HTTPException(
             status_code=403,
-            detail="Потрібна згода на передачу профілю в LUMI AI. Надайте її: "
-                   "POST /consents з {\"type\": \"ai_profile_sharing\", \"granted\": true}",
+            detail='Потрібна згода на передачу профілю в LUMI AI. Надайте її: POST /consents з {"type": "ai_profile_sharing", "granted": true} або при реєстрації consent_ai_profile_sharing: true',
         )
 
     try:

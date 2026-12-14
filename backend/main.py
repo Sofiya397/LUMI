@@ -5,6 +5,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from database import get_connection, init_db
@@ -16,6 +17,16 @@ from quiz import router as quiz_router
 from roles import router as roles_router
 from consents import router as consents_router
 from lumi_ai import router as lumi_ai_router, main_router as lumi_main_router, products_router as lumi_products_router, recommendations_router as lumi_recommendations_router, routine_router as lumi_routine_router, progress_router as lumi_progress_router
+from favourites import router as favourites_router
+from routine import router as routine_router
+from posts import UPLOAD_DIR, router as posts_router
+from settings import router as settings_router
+from contact import router as contact_router
+from ratings import router as ratings_router
+from products import router as products_router
+from progress import router as progress_router
+from reports import router as reports_router
+
 app = FastAPI(title="LUMI API", description="Backend для платформи догляду за шкірою LUMI")
 
 app.add_middleware(
@@ -38,12 +49,39 @@ app.include_router(lumi_products_router)
 app.include_router(lumi_recommendations_router)
 app.include_router(lumi_routine_router)
 app.include_router(lumi_progress_router)
+app.include_router(favourites_router)
+app.include_router(routine_router)
+app.include_router(posts_router)
+app.include_router(settings_router)
+app.include_router(contact_router)
+app.include_router(ratings_router)
+app.include_router(products_router)
+app.include_router(progress_router)
+app.include_router(reports_router)
+
+# фото постів Share Profile
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/uploads/posts", StaticFiles(directory=UPLOAD_DIR), name="post_photos")
 
 # Тексти помилок для полів реєстрації
 REGISTER_FIELD_ERRORS = {
     "username": "Введи своє ім'я",
     "email": "Введи коректний email",
     "password": "Пароль — мінімум 6 символів",
+}
+
+# Тексти помилок для полів сторінок Settings, Contact Us, Rate Us
+PAGE_FIELD_ERRORS = {
+    "new_password": "Пароль — мінімум 6 символів",
+    "theme": "Тема: light, dark або system",
+    "language": "Мова: uk або en",
+    "morning_time": "Час у форматі ГГ:ХХ, наприклад 08:30",
+    "evening_time": "Час у форматі ГГ:ХХ, наприклад 21:00",
+    "subject": "Тема — від 1 до 30 символів",
+    "message": "Повідомлення — від 1 до 100 символів",
+    "stars": "Оцінка — від 1 до 5 зірок",
+    "review": "Відгук — до 30 символів",
+    "search": "Введи щонайменше 2 символи",
 }
 
 
@@ -54,6 +92,7 @@ class UserCreate(BaseModel):
     email: EmailStr
     password: str = Field(min_length=6)
     consent_data_processing: bool = True
+    consent_ai_profile_sharing: bool = False
 
     @field_validator("password")
     @classmethod
@@ -74,10 +113,10 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
         field = str(error["loc"][-1])
         if field in errors:
             continue
-        if field == "password" and "занадто довгий" in error.get("msg", ""):
+        if field in ("password", "new_password") and "занадто довгий" in error.get("msg", ""):
             errors[field] = "Пароль занадто довгий"
         else:
-            errors[field] = REGISTER_FIELD_ERRORS.get(field, "Некоректне значення")
+            errors[field] = REGISTER_FIELD_ERRORS.get(field) or PAGE_FIELD_ERRORS.get(field, "Некоректне значення")
     return JSONResponse(status_code=422, content={"detail": errors})
 
 
@@ -104,8 +143,12 @@ def register_user(user: UserCreate):
             "INSERT INTO consents (user_id, type, granted) VALUES (?, 'data_processing', 1)",
             (user_id,),
         )
+        if user.consent_ai_profile_sharing:
+            cursor.execute(
+                "INSERT INTO consents (user_id, type, granted) VALUES (?, 'ai_profile_sharing', 1)",
+                (user_id,),
+            )
         conn.commit()
-
     except sqlite3.IntegrityError:
         raise HTTPException(status_code=400, detail="Користувач з таким email вже існує")
 
@@ -114,6 +157,8 @@ def register_user(user: UserCreate):
 
     log_event(user_id, "register", "account", "success")
     log_event(user_id, "consent_granted", "consents", "success")
+    if user.consent_ai_profile_sharing:
+        log_event(user_id, "consent_granted", "consents", "success")
     return {"message": "Користувача успішно створено!", "user_id": user_id}
 
 @app.post("/login")
@@ -172,14 +217,17 @@ def get_streak(user_id: int):
             raise HTTPException(status_code=404, detail="Користувача не знайдено")
 
         # дні, коли користувач відмітив хоча б один крок догляду
+        # (старі відмітки daily_logs і відмітки My Today Routine з routine_checks, #99)
         cursor.execute('''
-            SELECT DISTINCT log_date FROM daily_logs
+            SELECT log_date FROM daily_logs
             WHERE user_id = ? AND (
                 morning_cleanser = 1 OR morning_moisturizer = 1 OR morning_spf = 1 OR
                 evening_cleanser = 1 OR evening_moisturizer = 1
             )
-            ORDER BY log_date DESC
-        ''', (user_id,))
+            UNION
+            SELECT date FROM routine_checks WHERE user_id = ?
+            ORDER BY 1 DESC
+        ''', (user_id, user_id))
         days = [date.fromisoformat(row[0]) for row in cursor.fetchall()]
     finally:
         conn.close()

@@ -210,3 +210,6 @@ __marimo__/
 skincode.db
 
 .env
+
+# Фото постів Share Profile (завантажують користувачі)
+backend/uploads/
