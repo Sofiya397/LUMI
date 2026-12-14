@@ -1,4 +1,4 @@
-// Результати тесту (#105).
+// Результати тесту (#105). #148: «Пройти тест знову» лишилась одна — внизу сторінки.
 // 1. Повідомлення про створений профіль, тип шкіри і коротка інформація.
 // 2. Секції «Аналіз від LUMI AI» і «Твій персональний догляд».
 //    Аналіз і засоби з бази даних залежать від AI agent chat #82 — для них підготовлене місце.
@@ -70,7 +70,7 @@ export function renderResults(root) {
     <div class="results-page">
       <header class="quiz-bar page-x">
         <a class="logo-link" href="#home"><img src="/logo.svg" width="34" height="34" alt="" /><b>LUMI</b></a>
-        <a class="back-link" href="#quiz">Пройти тест знову</a>
+        <a class="back-link" href="#home">На головну</a>
       </header>
 
       <main class="results-main page-x">

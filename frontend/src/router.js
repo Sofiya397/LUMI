@@ -8,6 +8,8 @@ import { renderQuiz } from './pages/quiz.js';
 import { renderResults } from './pages/results.js';
 import { renderSoon } from './pages/soon.js';
 import { renderProfile } from './pages/profile.js';
+import { renderSettings } from './pages/settings.js';
+import { renderPrivacyPolicy } from './pages/privacy-policy.js';
 
 const ROUTES = {
   welcome: (root) => renderWelcome(root),
@@ -17,17 +19,17 @@ const ROUTES = {
   quiz: (root) => renderQuiz(root),
   results: (root) => renderResults(root),
   profile: (root) => renderProfile(root),
-  // розділи меню, які ще в роботі
   scan: (root) => renderSoon(root, 'scan'),
   feed: (root) => renderSoon(root, 'feed'),
   progress: (root) => renderSoon(root, 'progress'),
-  privacy: (root) => renderSoon(root, 'privacy'),
   // розділи, що відкриваються з профілю (#6)
-  settings: (root) => renderSoon(root, 'settings'),
+  settings: (root) => renderSettings(root),
+  privacy: (root) => renderSettings(root), // старе посилання «Мої дані» → згоди тепер у Налаштуваннях
   routine: (root) => renderSoon(root, 'routine'),
   reports: (root) => renderSoon(root, 'reports'),
   support: (root) => renderSoon(root, 'support'),
   rate: (root) => renderSoon(root, 'rate'),
+  'privacy-policy': (root) => renderPrivacyPolicy(root),
 };
 
 // при відкритті застосунку — стартова сторінка (#1)
@@ -39,7 +41,8 @@ export function navigate(name) {
 
 export function startRouter(root) {
   const render = () => {
-    const name = location.hash.slice(1);
+    // #scan?id=5 → сторінка scan, параметри читає сама сторінка (hashParams у components/ui.js)
+    const name = location.hash.slice(1).split('?')[0];
     const page = ROUTES[name] || ROUTES[DEFAULT_ROUTE];
     page(root);
     window.scrollTo(0, 0);

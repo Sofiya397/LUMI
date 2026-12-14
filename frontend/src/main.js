@@ -9,7 +9,11 @@ import './styles/results.css';
 import './styles/home.css';
 import './styles/nav.css';
 import './styles/profile.css';
+import './styles/pages.css';
 
 import { startRouter } from './router.js';
+import { initTheme } from './utils/theme.js';
+
+initTheme(); // тема з Налаштувань (#242)
 
 startRouter(document.querySelector('#app'));
