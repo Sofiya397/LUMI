@@ -9,6 +9,7 @@ PyJWT>=2.8
 cryptography>=42
 jsonschema>=4.0
 python-multipart>=0.0.9
+tzdata>=2024.1  # часові пояси для нагадувань (на Windows немає вбудованих)
 
 # для тестів
 pytest>=8.0

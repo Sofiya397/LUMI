@@ -26,6 +26,7 @@ from ratings import router as ratings_router
 from products import router as products_router
 from progress import router as progress_router
 from reports import router as reports_router
+from main_page import router as main_page_router
 
 app = FastAPI(title="LUMI API", description="Backend для платформи догляду за шкірою LUMI")
 
@@ -53,6 +54,7 @@ app.include_router(ratings_router)
 app.include_router(products_router)
 app.include_router(progress_router)
 app.include_router(reports_router)
+app.include_router(main_page_router)
 
 # фото постів Share Profile
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
