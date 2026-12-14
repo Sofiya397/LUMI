@@ -97,6 +97,8 @@ LIMIT 1;
 | `profile_shared` | спроба передати профіль у LUMI AI (UC-07) |
 | `audit_viewed` | перегляд журналу аудиту |
 | `user_deleted` | видалення акаунта |
+| `profile_updated` | зміна імені або email у Settings (#237) |
+| `password_changed` | зміна пароля у Settings (#237) |
 
 ### Допустимі значення `dataset`
 
@@ -137,7 +139,8 @@ CREATE TABLE IF NOT EXISTS audit_log (
     actor_id INTEGER,
     action VARCHAR(50) NOT NULL
         CHECK (action IN ('register', 'login', 'consent_granted', 'consent_revoked',
-                          'quiz_saved', 'profile_shared', 'audit_viewed', 'user_deleted')),
+                          'quiz_saved', 'profile_shared', 'audit_viewed', 'user_deleted',
+                          'profile_updated', 'password_changed')),
     dataset VARCHAR(50) NOT NULL
         CHECK (dataset IN ('account', 'quiz_answers', 'skin_profile', 'consents', 'audit_log')),
     consumer VARCHAR(50),

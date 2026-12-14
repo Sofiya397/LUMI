@@ -34,7 +34,8 @@ def init_db():
             actor_id INTEGER,
             action VARCHAR(50) NOT NULL
                 CHECK (action IN ('register', 'login', 'consent_granted', 'consent_revoked',
-                                  'quiz_saved', 'profile_shared', 'audit_viewed', 'user_deleted')),
+                                  'quiz_saved', 'profile_shared', 'audit_viewed', 'user_deleted',
+                                  'profile_updated', 'password_changed')),
             dataset VARCHAR(50) NOT NULL
                 CHECK (dataset IN ('account', 'quiz_answers', 'skin_profile', 'consents', 'audit_log')),
             consumer VARCHAR(50),
@@ -200,8 +201,143 @@ def init_db():
             ON consents (user_id, type, created_at)
     ''')
 
+    migrate(cursor)
+
     conn.commit()
     conn.close()
+
+
+def _columns(cursor, table):
+    return {row[1] for row in cursor.execute(f"PRAGMA table_info({table})")}
+
+
+def _add_column(cursor, table, column, definition):
+    """Додає колонку в наявну таблицю, якщо її ще немає (щоб не перестворювати чужі бази)."""
+    if column not in _columns(cursor, table):
+        cursor.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+
+def migrate(cursor):
+    """Зміни схеми для вже створених баз. Кожен крок можна запускати повторно."""
+    # #188: поля продукту для сторінок Scan, My Favourite, My Routine і адмін-панелі
+    _add_column(cursor, "products", "description", "TEXT")
+    _add_column(cursor, "products", "barcode", "VARCHAR(20)")
+    _add_column(cursor, "products", "price", "INTEGER")
+    _add_column(cursor, "products", "shop_url", "TEXT")
+    _add_column(cursor, "products", "image_url", "TEXT")
+    cursor.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_products_barcode ON products (barcode)"
+    )
+
+    # #211, #267: коли засіб додано в улюблені (для сортування від нових)
+    _add_column(cursor, "favorite_products", "added_at", "DATETIME")
+
+    # #99: відмітки кроків рутини на сьогодні
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS routine_checks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            step_id VARCHAR(50) NOT NULL,
+            date DATE NOT NULL,
+            UNIQUE(user_id, step_id, date),
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+    ''')
+
+    # #232: блокування користувача адміном (#300) і пости Share Profile
+    _add_column(cursor, "users", "is_blocked", "BOOLEAN NOT NULL DEFAULT 0")
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS posts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            image_url TEXT NOT NULL,
+            description VARCHAR(500),
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            is_deleted BOOLEAN NOT NULL DEFAULT 0,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+    ''')
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_posts_created ON posts (created_at)")
+
+    # #237: як створено акаунт (email / google / apple) і нові дії журналу аудиту
+    _add_column(cursor, "users", "auth_provider", "VARCHAR(20) NOT NULL DEFAULT 'email'")
+    _rebuild_audit_log_if_old(cursor)
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS user_settings (
+            user_id INTEGER PRIMARY KEY,
+            theme VARCHAR(10) NOT NULL DEFAULT 'system' CHECK (theme IN ('light', 'dark', 'system')),
+            language VARCHAR(5) NOT NULL DEFAULT 'uk' CHECK (language IN ('uk', 'en')),
+            reminders_enabled BOOLEAN NOT NULL DEFAULT 0,
+            morning_time VARCHAR(5) NOT NULL DEFAULT '08:00',
+            evening_time VARCHAR(5) NOT NULL DEFAULT '21:00',
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+    ''')
+
+    # #275, #278: звернення в підтримку і загальні налаштування застосунку
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS support_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
+            email VARCHAR(100) NOT NULL,
+            subject VARCHAR(30) NOT NULL,
+            message VARCHAR(100) NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+        )
+    ''')
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS app_settings (
+            key VARCHAR(50) PRIMARY KEY,
+            value TEXT NOT NULL
+        )
+    ''')
+    cursor.execute(
+        "INSERT OR IGNORE INTO app_settings (key, value) VALUES ('support_email', ?)",
+        ("hanna.yarych.oi.2024@lpnu.ua",),
+    )
+
+    # #283: оцінки застосунку (одна на користувача)
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS ratings (
+            user_id INTEGER PRIMARY KEY,
+            stars INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
+            review VARCHAR(30),
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+    ''')
+
+    # #208: нещодавно переглянуті продукти (повторний перегляд оновлює viewed_at)
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS recent_views (
+            user_id INTEGER NOT NULL,
+            product_id INTEGER NOT NULL,
+            viewed_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (user_id, product_id),
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+        )
+    ''')
+
+
+def _rebuild_audit_log_if_old(cursor):
+    """У старих базах CHECK для action не знає нових дій. SQLite не змінює CHECK через ALTER,
+    тому таблицю перестворюємо з тими самими записами."""
+    sql = cursor.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'audit_log'"
+    ).fetchone()[0]
+    if "password_changed" in sql:
+        return
+    new_sql = sql.replace(
+        "'audit_viewed', 'user_deleted')",
+        "'audit_viewed', 'user_deleted',\n                                  'profile_updated', 'password_changed')",
+    ).replace("audit_log (", "audit_log_new (", 1)
+    cursor.execute(new_sql)
+    cursor.execute("INSERT INTO audit_log_new SELECT * FROM audit_log")
+    cursor.execute("DROP TABLE audit_log")
+    cursor.execute("ALTER TABLE audit_log_new RENAME TO audit_log")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log (created_at)")
 
 
 if __name__ == '__main__':
