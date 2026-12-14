@@ -95,7 +95,9 @@ def test_uc07_share_ok_top3():
     r = c.post(f"/ai/share-profile?user_id={uid}")
     assert r.status_code == 200
     body = r.json()
-    assert len(body["analysis"]["top_products"]) == 3
+    # після #313 (LUMI AI на Gemini) top_products лежить на верхньому рівні відповіді
+    top = body.get("top_products") or body["analysis"]["top_products"]
+    assert len(top) == 3
     assert "password_hash" not in body["shared_fields"] and "email" not in body["shared_fields"]
 
 # UC-09 Журнал аудиту
