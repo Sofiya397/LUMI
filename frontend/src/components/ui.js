@@ -133,6 +133,11 @@ export function formatDate(value, withTime = false) {
   return withTime && t ? `${base}, ${t.slice(0, 5)}` : base;
 }
 
+// Ендпоінта ще немає на сервері (гілку бекенду не злито) — FastAPI віддає 404 «Not Found» або 405
+export function apiMissing(err) {
+  return (err?.status === 404 && err?.detail === 'Not Found') || err?.status === 405;
+}
+
 // Помилка запиту → зрозумілий текст
 export function errorText(err, fallback = 'Щось пішло не так. Спробуй ще раз.') {
   if (!err) return fallback;

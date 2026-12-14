@@ -15,6 +15,9 @@ import { renderAbout } from './pages/about.js';
 import { renderPrivacyPolicy } from './pages/privacy-policy.js';
 import { renderScan } from './pages/scan.js';
 import { renderFavourites } from './pages/favourites.js';
+import { renderRoutine } from './pages/routine.js';
+import { renderProgress } from './pages/progress.js';
+import { renderReports, renderReportPrint } from './pages/reports.js';
 
 const ROUTES = {
   welcome: (root) => renderWelcome(root),
@@ -26,13 +29,14 @@ const ROUTES = {
   profile: (root) => renderProfile(root),
   scan: (root) => renderScan(root),
   feed: (root) => renderSoon(root, 'feed'),
-  progress: (root) => renderSoon(root, 'progress'),
+  progress: (root) => renderProgress(root),
   // розділи, що відкриваються з профілю (#6)
   settings: (root) => renderSettings(root),
   privacy: (root) => renderSettings(root), // старе посилання «Мої дані» → згоди тепер у Налаштуваннях
   favourites: (root) => renderFavourites(root),
-  routine: (root) => renderSoon(root, 'routine'),
-  reports: (root) => renderSoon(root, 'reports'),
+  routine: (root) => renderRoutine(root),
+  reports: (root) => renderReports(root),
+  'report-print': (root) => renderReportPrint(root),
   support: (root) => renderContact(root),
   rate: (root) => renderRate(root),
   about: (root) => renderAbout(root),

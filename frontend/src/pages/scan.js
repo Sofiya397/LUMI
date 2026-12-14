@@ -2,20 +2,22 @@
 // Пошук продукту за назвою або брендом від 2 символів (FR-22), за штрих-кодом (FR-23),
 // за фото упаковки через LUMI AI (FR-24, #181), картка продукту зі складом і оцінкою
 // безпечності для користувачки (FR-25, #180); гість бачить картку без оцінки.
-// Додати в улюблені (FR-30, #211).
+// Додати в улюблені (FR-30, #211), нещодавно переглянуті — останні 10 (FR-27, #208).
 // Сторінки: #scan — пошук; #scan?id=5 — картка продукту.
+// Бекенд: GET /products?search=, /products/barcode/{code}, /products/{id}?user_id= (з is_safe, reasons, usage),
+// /products/recent?user_id= — Даша; POST /products/recognize — LUMI AI (Настя).
 import { getSession } from '../api/auth.js';
 import {
   searchProducts,
   getProductByBarcode,
   getProduct,
-  getProductSafety,
+  getRecentProducts,
   recognizeProduct,
   addFavourite,
   getFavourites,
 } from '../api/pages.js';
 import { appShell, bindAppShell } from '../components/app-nav.js';
-import { icon, esc, pageHead, emptyState, skeletonRows, toast, errorText, hashParams } from '../components/ui.js';
+import { icon, esc, pageHead, emptyState, skeletonRows, toast, errorText, hashParams, apiMissing } from '../components/ui.js';
 import '../styles/scan.css';
 
 const MAX_PHOTO = 5 * 1024 * 1024;
@@ -104,11 +106,11 @@ export function renderScan(root) {
       : emptyState({ ic: 'search', title: 'Нічого не знайдено', text: 'Спробуй іншу назву або бренд англійською, як на упаковці.' });
   };
   const showError = (err) => {
-    const missing = err.status === 404 || err.status === 405;
+    const missing = apiMissing(err);
     results.innerHTML = emptyState({
       ic: 'warn',
       title: missing ? 'Пошук ще не підключено' : 'Не вдалося знайти',
-      text: missing ? 'Бекенд пошуку продуктів (#191) ще не злитий у main.' : errorText(err),
+      text: missing ? 'Бекенд пошуку продуктів (#193, гілка Даші) ще не злитий у main.' : errorText(err),
     });
   };
 
@@ -134,6 +136,7 @@ export function renderScan(root) {
     const value = q.value.trim();
     if (value.length < 2) {
       results.innerHTML = emptyState({ ic: 'search', title: 'Почни пошук', text: 'Введи щонайменше 2 символи.' });
+      if (!value) showRecent();
       return;
     }
     timer = setTimeout(async () => {
@@ -148,6 +151,20 @@ export function renderScan(root) {
     }, 300);
   });
   q.focus();
+
+  // нещодавно переглянуті — поки пошук порожній
+  const showRecent = async () => {
+    if (!user?.id) return;
+    try {
+      const recent = await getRecentProducts(user.id);
+      if (recent.length && q.value.trim().length < 2) {
+        results.innerHTML = `<div class="card-head"><span class="card-ic">${icon('list')}</span><h2>Нещодавно переглянуті</h2></div><div class="list">${recent.map(productRow).join('')}</div>`;
+      }
+    } catch {
+      /* без списку — лишається підказка «Почни пошук» */
+    }
+  };
+  showRecent();
 
   // 2. штрих-код
   const form = root.querySelector('[data-panel="barcode"]');
@@ -224,6 +241,10 @@ export function renderScan(root) {
       const data = await recognizeProduct(user.id, file);
       location.hash = `scan?id=${data.product.id}`;
     } catch (err) {
+      if (apiMissing(err)) {
+        results.innerHTML = emptyState({ ic: 'spark', title: 'Розпізнавання ще не підключено', text: 'Потрібен бекенд LUMI AI (#181).' });
+        return;
+      }
       results.innerHTML = emptyState({
         ic: err.status === 403 ? 'shield' : 'warn',
         title: err.status === 403 ? 'Потрібна згода на LUMI AI' : 'Не вдалося розпізнати',
@@ -250,7 +271,7 @@ async function renderProductCard(root, id) {
 
   let p;
   try {
-    p = await getProduct(id);
+    p = await getProduct(id, user?.id); // з user_id бекенд додає оцінку і запам’ятовує перегляд
   } catch (err) {
     box.innerHTML = `<section class="glass card">${emptyState({ ic: 'warn', title: 'Продукт не знайдено', text: errorText(err) })}</section>`;
     return;
@@ -336,35 +357,32 @@ async function renderProductCard(root, id) {
     }
   });
 
-  // оцінка безпечності від LUMI AI
+  // оцінка безпечності: бекенд повертає її разом з карткою (LUMI AI або перевірка позначок зі складу)
   const safety = root.querySelector('#safety');
   const head = safety.querySelector('.card-head').outerHTML;
-  try {
-    const s = await getProductSafety(user.id, p.id);
-    safety.innerHTML = `${head}
-      <div class="verdict ${s.is_safe ? 'ok' : 'bad'}">
-        ${icon(s.is_safe ? 'check' : 'warn', 22)}
-        <b>${s.is_safe ? 'Підходить твоїй шкірі' : 'Може не підійти твоїй шкірі'}</b>
-      </div>
-      ${s.reasons?.length ? `<ul class="reasons">${s.reasons.map((r) => `<li><b>${esc(r.ingredient)}</b> — ${esc(r.explanation)}</li>`).join('')}</ul>` : ''}
-      <p class="note">${icon('info', 18)}<span><b>Як використовувати:</b> ${esc(s.usage)}</span></p>
-      <p class="hint">Поради LUMI мають довідковий характер і не замінюють консультацію дерматолога.</p>`;
-  } catch (err) {
-    const noConsent = err.status === 403;
-    const noQuiz = err.status === 404;
+  if (p.is_safe === null || p.is_safe === undefined) {
     safety.innerHTML = `${head}${emptyState({
-      ic: noConsent ? 'shield' : 'warn',
-      title: noConsent ? 'Потрібна згода на LUMI AI' : noQuiz ? 'Спершу пройди тест' : 'LUMI AI зараз недоступний',
-      text: noConsent
-        ? 'Оцінка будується на знеособленому профілі шкіри — дозволь його передачу в Налаштуваннях.'
-        : noQuiz
-          ? 'Оцінка залежить від твого типу шкіри.'
-          : 'Спробуй пізніше. Склад і позначки нижче доступні вже зараз.',
-      actions: noConsent
-        ? '<a class="btn btn-ghost btn-sm" href="#settings">До налаштувань</a>'
-        : noQuiz
-          ? '<a class="btn btn-ghost btn-sm" href="#quiz">Пройти тест</a>'
-          : '',
+      ic: 'drop',
+      title: 'Спершу пройди тест',
+      text: 'Оцінка залежить від твого типу шкіри і проблем, які ти вказала в тесті.',
+      actions: '<a class="btn btn-primary btn-sm" href="#quiz">Пройти тест</a>',
     })}`;
+    return;
   }
+  // причини: від LUMI AI — { ingredient, explanation }, від перевірки складу — рядки
+  const reasons = (p.reasons || []).map((r) =>
+    typeof r === 'string' ? `<li>${esc(r)}</li>` : `<li><b>${esc(r.ingredient)}</b> — ${esc(r.explanation)}</li>`,
+  );
+  safety.innerHTML = `${head}
+    <div class="verdict ${p.is_safe ? 'ok' : 'bad'}">
+      ${icon(p.is_safe ? 'check' : 'warn', 22)}
+      <b>${p.is_safe ? 'Підходить твоїй шкірі' : 'Може не підійти твоїй шкірі'}</b>
+    </div>
+    ${reasons.length ? `<ul class="reasons">${reasons.join('')}</ul>` : ''}
+    ${
+      p.usage
+        ? `<p class="note">${icon('spark', 18)}<span><b>LUMI AI радить:</b> ${esc(p.usage)}</span></p>`
+        : `<p class="hint">${icon('info', 14)} Оцінка за позначками зі складу і твоїм тестом. Детальну пораду дасть LUMI AI, коли його підключать.</p>`
+    }
+    <p class="hint">Поради LUMI мають довідковий характер і не замінюють консультацію дерматолога.</p>`;
 }
