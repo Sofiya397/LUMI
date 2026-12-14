@@ -21,6 +21,7 @@ const ICONS = {
   drop: '<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>',
   arrow: '<path d="m9 6 6 6-6 6"/>',
   logout: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
+  heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
   guest: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.9-3.8 3.9-6 7.5-6s6.6 2.2 7.5 6"/>',
 };
 const icon = (name, size = 20) =>
@@ -33,6 +34,7 @@ const esc = (text) =>
 const LINKS = [
   { href: '#settings', icon: 'settings', title: 'Налаштування', text: 'Профіль, тема, нагадування, згоди' },
   { href: '#routine', icon: 'routine', title: 'Моя рутина', text: 'Ранкові й вечірні кроки догляду' },
+  { href: '#favourites', icon: 'heart', title: 'Улюблені засоби', text: 'Збережені продукти для рутини' },
   { href: '#quiz', icon: 'quiz', title: 'Пройти тест знову', text: 'Оновити профіль шкіри' },
   { href: '#reports', icon: 'reports', title: 'Звіт за місяць', text: 'Як ти дотримувалась догляду' },
   { href: '#support', icon: 'support', title: 'Підтримка LUMI', text: 'Напиши нам, якщо щось не так' },
