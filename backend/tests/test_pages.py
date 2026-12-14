@@ -239,3 +239,83 @@ def test_monthly_summary(client, user):
     assert r["skin_assessments"] == []
     assert client.get(f"/reports/summary?user_id={uid}&month=2026-13").status_code == 422
     assert client.get(f"/reports/summary?user_id={uid}&month=2099-01").status_code == 422
+
+
+# ---------- #97 #91 Main ----------
+def test_completeness(client, user):
+    uid = user["id"]
+    client.post(f"/sendAnswers?user_id={uid}", json=ANSWERS)
+    assert client.get(f"/main/completeness?user_id={uid}").json()["done"] == 0
+    client.post(f"/main/routine/check?user_id={uid}", json={"step_id": "morning_spf", "done": True})
+    r = client.get(f"/main/completeness?user_id={uid}").json()
+    assert (r["done"], r["total"], r["percent"]) == (1, 8, 13)
+
+
+def _at(monkeypatch, hour, minute=0):
+    from datetime import datetime
+    import main_page
+    monkeypatch.setattr(main_page, "_now", lambda tz: datetime(2026, 12, 14, hour, minute))
+
+
+def test_reminder(client, user, monkeypatch):
+    uid = user["id"]
+    assert client.get(f"/main/reminder?user_id={uid}").json()["type"] == "no_routine"
+    client.post(f"/sendAnswers?user_id={uid}", json=ANSWERS)
+
+    _at(monkeypatch, 9)  # нагадування вимкнені за замовчуванням → мотивація
+    assert client.get(f"/main/reminder?user_id={uid}").json()["type"] == "motivation"
+
+    client.put(f"/users/me/settings?user_id={uid}", json={"reminders_enabled": True})
+    r = client.get(f"/main/reminder?user_id={uid}").json()
+    assert r["type"] == "morning" and "morning_spf" in r["undone"]
+
+    _at(monkeypatch, 7)  # ще до часу ранкової рутини (08:00)
+    assert client.get(f"/main/reminder?user_id={uid}").json()["type"] == "motivation"
+
+    _at(monkeypatch, 22)
+    assert client.get(f"/main/reminder?user_id={uid}").json()["type"] == "evening"
+    _at(monkeypatch, 15)
+    assert client.get(f"/main/reminder?user_id={uid}").json()["type"] == "motivation"
+    assert client.get(f"/main/reminder?user_id={uid}&tz=Mars/Base").status_code == 422
+
+
+# ---------- #297 Admin: статистика оцінок ----------
+def test_ratings_stats(client, user):
+    admin = client.post("/login", json={"email": "admin@lumi.com", "password": "admin123"}).json()["user_id"]
+    before = client.get(f"/admin/ratings/stats?user_id={admin}").json()
+    client.post(f"/ratings?user_id={user['id']}", json={"stars": 5, "review": "Топ"})
+    r = client.get(f"/admin/ratings/stats?user_id={admin}").json()
+    assert r["count"] == before["count"] + 1
+    assert r["distribution"]["5"] == before["distribution"]["5"] + 1
+    assert 1 <= r["average"] <= 5
+    assert r["reviews"][0]["review"] == "Топ" and r["reviews"][0]["username"] == "Тест"
+    assert client.get(f"/admin/ratings/stats?user_id={user['id']}").status_code == 403
+
+
+# ---------- #262 Reports: PDF ----------
+def test_monthly_pdf(client, user):
+    from datetime import date
+    uid = user["id"]
+    client.post(f"/sendAnswers?user_id={uid}", json=ANSWERS)
+    client.post(f"/main/routine/check?user_id={uid}", json={"step_id": "morning_spf", "done": True})
+    month = date.today().strftime("%Y-%m")
+    r = client.get(f"/reports/pdf?user_id={uid}&month={month}")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
+    assert r.content.startswith(b"%PDF") and r.headers["content-disposition"].startswith("inline")
+    r = client.get(f"/reports/pdf?user_id={uid}&month={month}&download=true")
+    assert r.headers["content-disposition"] == f'attachment; filename="lumi-report-{month}.pdf"'
+    assert client.get(f"/reports/pdf?user_id={uid}&month=2026-13").status_code == 422
+
+
+# ---------- #254 перебудова рутини після зміни улюблених ----------
+def test_routine_rebuild_on_favourites_change(client, user, monkeypatch):
+    import lumi_ai
+    calls = []
+    monkeypatch.setattr(lumi_ai, "build_routine", lambda uid: calls.append(("build", uid)), raising=False)
+    monkeypatch.setattr(lumi_ai, "remove_product_from_routine",
+                        lambda uid, pid: calls.append(("remove", uid, pid)), raising=False)
+    uid = user["id"]
+    client.post(f"/favourites?user_id={uid}", json={"product_id": 5})
+    assert calls == [("build", uid)]
+    client.delete(f"/favourites/5?user_id={uid}")
+    assert calls[1:] == [("remove", uid, 5), ("build", uid)]  # спершу прибрати, потім перебудувати

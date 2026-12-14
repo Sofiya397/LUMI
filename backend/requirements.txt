@@ -9,3 +9,10 @@ PyJWT>=2.8
 cryptography>=42
 jsonschema>=4.0
 python-multipart>=0.0.9
+reportlab>=4.0  # PDF-звіт (#262)
+tzdata>=2024.1  # часові пояси для нагадувань (на Windows немає вбудованих)
+
+# для тестів
+pytest>=8.0
+httpx>=0.27
+
