@@ -22,7 +22,7 @@ from routine import router as routine_router
 from posts import UPLOAD_DIR, router as posts_router
 from settings import router as settings_router
 from contact import router as contact_router
-from ratings import router as ratings_router
+from ratings import admin_router as ratings_admin_router, router as ratings_router
 from products import router as products_router
 from progress import router as progress_router
 from reports import router as reports_router
@@ -51,6 +51,7 @@ app.include_router(posts_router)
 app.include_router(settings_router)
 app.include_router(contact_router)
 app.include_router(ratings_router)
+app.include_router(ratings_admin_router)
 app.include_router(products_router)
 app.include_router(progress_router)
 app.include_router(reports_router)

@@ -277,3 +277,16 @@ def test_reminder(client, user, monkeypatch):
     _at(monkeypatch, 15)
     assert client.get(f"/main/reminder?user_id={uid}").json()["type"] == "motivation"
     assert client.get(f"/main/reminder?user_id={uid}&tz=Mars/Base").status_code == 422
+
+
+# ---------- #297 Admin: статистика оцінок ----------
+def test_ratings_stats(client, user):
+    admin = client.post("/login", json={"email": "admin@lumi.com", "password": "admin123"}).json()["user_id"]
+    before = client.get(f"/admin/ratings/stats?user_id={admin}").json()
+    client.post(f"/ratings?user_id={user['id']}", json={"stars": 5, "review": "Топ"})
+    r = client.get(f"/admin/ratings/stats?user_id={admin}").json()
+    assert r["count"] == before["count"] + 1
+    assert r["distribution"]["5"] == before["distribution"]["5"] + 1
+    assert 1 <= r["average"] <= 5
+    assert r["reviews"][0]["review"] == "Топ" and r["reviews"][0]["username"] == "Тест"
+    assert client.get(f"/admin/ratings/stats?user_id={user['id']}").status_code == 403
