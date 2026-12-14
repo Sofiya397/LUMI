@@ -1,4 +1,5 @@
 import sqlite3
+import re
 from pathlib import Path
 
 DB_PATH = Path(__file__).resolve().parent / "skincode.db"
@@ -35,9 +36,12 @@ def init_db():
             action VARCHAR(50) NOT NULL
                 CHECK (action IN ('register', 'login', 'consent_granted', 'consent_revoked',
                                   'quiz_saved', 'profile_shared', 'audit_viewed', 'user_deleted',
-                                  'profile_updated', 'password_changed')),
+                                  'profile_updated', 'password_changed', 'settings_updated',
+                                  'product_created', 'product_updated', 'product_deleted',
+                                  'user_blocked', 'user_unblocked', 'post_deleted')),
             dataset VARCHAR(50) NOT NULL
-                CHECK (dataset IN ('account', 'quiz_answers', 'skin_profile', 'consents', 'audit_log')),
+                CHECK (dataset IN ('account', 'quiz_answers', 'skin_profile', 'consents', 'audit_log',
+                                   'app_settings', 'products', 'posts')),
             consumer VARCHAR(50),
             result VARCHAR(20) NOT NULL
                 CHECK (result IN ('success', 'denied', 'invalid', 'error')),
@@ -321,18 +325,32 @@ def migrate(cursor):
     ''')
 
 
+AUDIT_ACTIONS = ("register", "login", "consent_granted", "consent_revoked", "quiz_saved",
+                 "profile_shared", "audit_viewed", "user_deleted", "profile_updated",
+                 "password_changed", "settings_updated", "product_created", "product_updated",
+                 "product_deleted", "user_blocked", "user_unblocked", "post_deleted")
+AUDIT_DATASETS = ("account", "quiz_answers", "skin_profile", "consents", "audit_log",
+                  "app_settings", "products", "posts")
+
+
+def _sql_list(values) -> str:
+    return ", ".join(f"'{v}'" for v in values)
+
+
 def _rebuild_audit_log_if_old(cursor):
-    """У старих базах CHECK для action не знає нових дій. SQLite не змінює CHECK через ALTER,
-    тому таблицю перестворюємо з тими самими записами."""
+    """У старих базах CHECK для action/dataset не знає нових дій (адмін-задачі #294, #300, #303).
+    SQLite не змінює CHECK через ALTER, тому таблицю перестворюємо з тими самими записами."""
     sql = cursor.execute(
         "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'audit_log'"
     ).fetchone()[0]
-    if "password_changed" in sql:
+    if "'post_deleted'" in sql and "'app_settings'" in sql:
         return
-    new_sql = sql.replace(
-        "'audit_viewed', 'user_deleted')",
-        "'audit_viewed', 'user_deleted',\n                                  'profile_updated', 'password_changed')",
-    ).replace("audit_log (", "audit_log_new (", 1)
+    new_sql = re.sub(r"CHECK \(action IN \([^)]*\)\)",
+                     f"CHECK (action IN ({_sql_list(AUDIT_ACTIONS)}))", sql)
+    new_sql = re.sub(r"CHECK \(dataset IN \([^)]*\)\)",
+                     f"CHECK (dataset IN ({_sql_list(AUDIT_DATASETS)}))", new_sql)
+        # після попереднього RENAME SQLite зберігає назву в лапках: CREATE TABLE "audit_log"
+    new_sql = re.sub(r'^CREATE TABLE\s+["`]?audit_log["`]?', "CREATE TABLE audit_log_new", new_sql, count=1)
     cursor.execute(new_sql)
     cursor.execute("INSERT INTO audit_log_new SELECT * FROM audit_log")
     cursor.execute("DROP TABLE audit_log")
