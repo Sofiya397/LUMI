@@ -808,3 +808,136 @@ def skin_progress(user_id: int):
         conn.close()
     history = _rows_to_assessments(rows)
     return {"latest": history[0] if history else None, "history": history, "updated": needs_new}
+
+
+# ---------- #187: чат-бот з історією ----------
+from pydantic import BaseModel, Field
+
+from ai_service import AIUnavailable, run_prompt
+
+CHAT_HISTORY_LIMIT = 10
+
+
+class ChatMessage(BaseModel):
+    message: str = Field(min_length=1, max_length=500)
+
+
+def _init_chat_table():
+    conn = get_connection()
+    try:
+        conn.execute('''
+            CREATE TABLE IF NOT EXISTS chat_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                role VARCHAR(10) NOT NULL CHECK (role IN ('user', 'assistant')),
+                content TEXT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        ''')
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_user ON chat_messages (user_id, id)")
+        conn.commit()
+    finally:
+        conn.close()
+
+
+_init_chat_table()
+
+
+def _registered_user(user_id: int):
+    conn = get_connection()
+    try:
+        row = conn.execute("SELECT id FROM users WHERE id = ?", (user_id,)).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        raise HTTPException(status_code=401, detail="Увійди або зареєструйся, щоб писати LUMI AI")
+
+
+def _chat_history(user_id: int, limit: int | None = None) -> list[dict]:
+    conn = get_connection()
+    try:
+        if limit:
+            rows = conn.execute(
+                "SELECT role, content, created_at FROM chat_messages WHERE user_id = ? "
+                "ORDER BY id DESC LIMIT ?", (user_id, limit)
+            ).fetchall()
+            rows = list(reversed(rows))
+        else:
+            rows = conn.execute(
+                "SELECT role, content, created_at FROM chat_messages WHERE user_id = ? ORDER BY id",
+                (user_id,)
+            ).fetchall()
+    finally:
+        conn.close()
+    return [dict(r) for r in rows]
+
+
+def _profile_for_chat(user_id: int):
+    """Профіль шкіри йде в промт лише за згоди ai_profile_sharing і пройденого опитування."""
+    if not has_consent(user_id, "ai_profile_sharing"):
+        return None
+    profile = get_skin_profile(user_id)
+    if profile is None or validate_skin_profile(profile):
+        return None
+    return profile
+
+
+@router.post("/chat")
+def chat(data: ChatMessage, user_id: int):
+    """Повідомлення → відповідь LUMI AI з урахуванням профілю і останніх 10 повідомлень."""
+    _registered_user(user_id)
+    message = data.message.strip()
+    if not message:
+        raise HTTPException(status_code=422, detail={"message": "Повідомлення не може бути порожнім"})
+
+    profile = _profile_for_chat(user_id)
+    history = [{"role": m["role"], "content": m["content"]}
+               for m in _chat_history(user_id, CHAT_HISTORY_LIMIT)]
+    try:
+        result = run_prompt("chat", {
+            "profile": profile or "невідомий (немає згоди на передачу профілю або опитування не пройдене)",
+            "history": history or "немає",
+            "message": message,
+        })
+    except AIUnavailable:
+        log_event(user_id, "profile_shared", "skin_profile", "error",
+                  consumer=CONSUMER, reason="чат: AI недоступний")
+        raise HTTPException(status_code=503, detail="LUMI AI тимчасово недоступний")
+
+    reply = str(result.get("reply", "")).strip()[:1000]
+    if not reply:
+        raise HTTPException(status_code=503, detail="LUMI AI тимчасово недоступний")
+    if profile is not None:
+        log_event(user_id, "profile_shared", "skin_profile", "success",
+                  consumer=CONSUMER, reason="чат")
+
+    conn = get_connection()
+    try:
+        conn.execute("INSERT INTO chat_messages (user_id, role, content) VALUES (?, 'user', ?)",
+                     (user_id, message))
+        conn.execute("INSERT INTO chat_messages (user_id, role, content) VALUES (?, 'assistant', ?)",
+                     (user_id, reply))
+        conn.commit()
+    finally:
+        conn.close()
+    return {"reply": reply, "profile_used": profile is not None}
+
+
+@router.get("/chat/history")
+def chat_history(user_id: int):
+    _registered_user(user_id)
+    return {"messages": _chat_history(user_id)}
+
+
+@router.delete("/chat/history")
+def clear_chat(user_id: int):
+    """Почати новий чат."""
+    _registered_user(user_id)
+    conn = get_connection()
+    try:
+        deleted = conn.execute("DELETE FROM chat_messages WHERE user_id = ?", (user_id,)).rowcount
+        conn.commit()
+    finally:
+        conn.close()
+    return {"message": "Почато новий чат", "deleted": deleted}
