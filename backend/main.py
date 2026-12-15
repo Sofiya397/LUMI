@@ -167,7 +167,7 @@ def login_user(data: UserLogin):
     cursor = conn.cursor()
     try:
         cursor.execute(
-            "SELECT id, username, password_hash, role FROM users WHERE email = ?",
+        "SELECT id, username, password_hash, role, is_blocked FROM users WHERE email = ?",
             (data.email.lower(),),
         )
         row = cursor.fetchone()
@@ -176,6 +176,11 @@ def login_user(data: UserLogin):
             log_event(row[0] if row else None, "login", "account", "denied",
                       reason="неправильний логін або пароль", conn=conn)
             raise HTTPException(status_code=401, detail="Неправильний логін або пароль")
+        
+        if row[4]:
+            log_event(row[0], "login", "account", "denied",
+                      reason="акаунт заблоковано", conn=conn)
+            raise HTTPException(status_code=403, detail="Твій акаунт заблоковано")
 
         log_event(row[0], "login", "account", "success", conn=conn)
 

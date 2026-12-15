@@ -76,7 +76,7 @@ def oauth_login(provider: str, data: TokenRequest):
     conn = get_connection()
     try:
         row = conn.execute(
-            "SELECT id, username, role FROM users WHERE email = ?",
+        "SELECT id, username, role, is_blocked FROM users WHERE email = ?",
             (claims["email"],),
         ).fetchone()
     finally:
@@ -84,6 +84,10 @@ def oauth_login(provider: str, data: TokenRequest):
 
     if row is None:
         raise HTTPException(status_code=401, detail="Неправильний логін або пароль")
+    
+    if row[3]:
+        log_event(row[0], "login", "account", "denied", reason="акаунт заблоковано")
+        raise HTTPException(status_code=403, detail="Твій акаунт заблоковано")
 
     return {
         "message": "Користувача знайдено",
