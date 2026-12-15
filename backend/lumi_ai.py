@@ -808,3 +808,72 @@ def skin_progress(user_id: int):
         conn.close()
     history = _rows_to_assessments(rows)
     return {"latest": history[0] if history else None, "history": history, "updated": needs_new}
+
+
+# ---------- #205: порівняння двох продуктів ----------
+def _split_ingredients(text: str | None) -> dict[str, str]:
+    """'Aqua, Glycerin, ...' → {'aqua': 'Aqua', 'glycerin': 'Glycerin'} (порядок збережено)."""
+    result = {}
+    import re
+    # кома між цифрами — частина назви (1,2-Hexanediol), тому по ній не ділимо
+    for part in re.split(r"(?<!\d),|,(?!\d)", (text or "").replace(";", ",")):
+        name = part.strip().strip(".")
+        if name and name.lower() not in result:
+            result[name.lower()] = name
+    return result
+
+
+def _safety_or_none(user_id: int, product_id: int):
+    """Оцінка з #180; якщо немає згоди / опитування / AI недоступний — None з поясненням."""
+    try:
+        return product_safety(user_id, product_id), None
+    except HTTPException as e:
+        if e.status_code in (403, 404, 422, 503):
+            return None, str(e.detail)
+        raise
+
+
+@products_router.get("/compare")
+def compare_products(ids: str, user_id: int):
+    """GET /products/compare?ids=<id1>,<id2>&user_id=… — обидва продукти, безпечність
+    для користувача і спільні / відмінні інгредієнти."""
+    try:
+        id_list = [int(x) for x in ids.split(",") if x.strip()]
+    except ValueError:
+        raise HTTPException(status_code=422, detail="ids — це два числа через кому, наприклад ids=12,34")
+    if len(id_list) != 2 or id_list[0] == id_list[1]:
+        raise HTTPException(status_code=422, detail="Потрібно рівно два різні id продуктів")
+
+    _ensure_user_exists(user_id)
+    conn = get_connection()
+    try:
+        products = []
+        for pid in id_list:
+            row = conn.execute(
+                "SELECT id, brand, name, category, price, ingredients, image_url, shop_url "
+                "FROM products WHERE id = ?", (pid,)
+            ).fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail=f"Продукт {pid} не знайдено")
+            products.append(dict(row))
+    finally:
+        conn.close()
+
+    first, second = (_split_ingredients(p["ingredients"]) for p in products)
+    common = [first[k] for k in first if k in second]
+    only_first = [first[k] for k in first if k not in second]
+    only_second = [second[k] for k in second if k not in first]
+
+    result = []
+    for p in products:
+        safety, note = _safety_or_none(user_id, p["id"])
+        result.append({**p, "shop_url": _shop_url(p), "safety": safety, "safety_note": note})
+
+    return {
+        "products": result,
+        "ingredients": {
+            "common": common,
+            "only_first": only_first,
+            "only_second": only_second,
+        },
+    }
