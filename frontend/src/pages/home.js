@@ -384,10 +384,16 @@ async function loadAdvice(root, userId) {
 }
 
 // ---------- нагадування (#91) ----------
+// Коли рутина є, чекліст «Моя рутина сьогодні» нижче вже показує, що лишилось, тому окрему плашку
+// не дублюємо. Плашка лишається лише без рутини — з кнопкою «До моєї рутини» (#90).
 async function loadReminder(root, userId) {
   const box = root.querySelector('#reminder');
   try {
     const r = await getReminder(userId);
+    if (r.type !== 'no_routine') {
+      box.hidden = true;
+      return;
+    }
     const tone = { morning: 'warn', evening: 'warn', motivation: 'ok', no_routine: 'info' }[r.type] || 'info';
     const ic = { morning: 'sun', evening: 'bell', motivation: 'check', no_routine: 'spark' }[r.type] || 'bell';
     const link = r.type === 'no_routine' ? '#routine' : r.link || '#routine';
