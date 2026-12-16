@@ -1,6 +1,6 @@
 // Запити для сторінок з профілю, Scan, Progress, Share Profile і адмін-панелі.
 // Бекенд ідентифікує користувача параметром ?user_id= (як в усьому API LUMI).
-import { request, upload } from './client.js';
+import { API_URL, request, upload } from './client.js';
 
 const q = (params) => {
   const s = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ''));
@@ -107,3 +107,21 @@ export const sendChatMessage = (userId, message) => request(`/ai/chat${q({ user_
 export const clearChat = (userId) => request(`/ai/chat/history${q({ user_id: userId })}`, { method: 'DELETE' });
 export const compareProducts = (userId, ids) => request(`/products/compare${q({ ids: ids.join(','), user_id: userId })}`);
 export const getRecommendations = (userId) => request(`/recommendations${q({ user_id: userId })}`);
+
+// ---------- Головна (#97, #91, порада дня #179) і PDF-звіт (#262) ----------
+// GET /main/completeness → { date, done, total, percent }
+// GET /main/reminder?tz=Europe/Kyiv → { type: morning|evening|motivation|no_routine, text, link, undone[] }
+// GET /reports/pdf?month=&download=true|false → application/pdf
+export const getAdvice = (userId) => request(`/main/advice${q({ user_id: userId })}`);
+export const getCompleteness = (userId) => request(`/main/completeness${q({ user_id: userId })}`);
+export const getReminder = (userId, tz = userTimeZone()) => request(`/main/reminder${q({ user_id: userId, tz })}`);
+export const reportPdfUrl = (userId, month, download = false) =>
+  `${API_URL}/reports/pdf${q({ user_id: userId, month, download: download ? 'true' : undefined })}`;
+
+function userTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Kyiv';
+  } catch {
+    return 'Europe/Kyiv';
+  }
+}

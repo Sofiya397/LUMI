@@ -4,9 +4,25 @@
 // 1. Звертання на ім'я, введене при реєстрації (бекенд #100, поки — з сесії).
 // 2. Поточна дата.
 // 3. Профіль шкіри з результатів тесту.
-// 4. Віджети, які ще не реалізовані, — порожні, але вже оформлені під майбутні дані.
+// 4. Нагадування про рутину (#91): GET /main/reminder?tz= — ранок/вечір/мотивація/немає рутини.
+// 5. Живі віджети: виконання рутини за сьогодні (#97, GET /main/completeness), останні переглянуті засоби,
+//    прогрес за 7 днів, улюблені. Гість бачить ті самі віджети з закликом зареєструватися.
+// 6. Порада дня від LUMI AI (#179, GET /main/advice) замість локальної, якщо бекенд відповів.
+// 7. Віджет чату з LUMI AI (FR-37, #187): останнє повідомлення або підказки, перехід у #chat.
 import { getSession } from '../api/auth.js';
 import { getUserName, getStreak } from '../api/user.js';
+import {
+  getCompleteness,
+  getReminder,
+  getTodayRoutine,
+  getRecentProducts,
+  getRoutineProgress,
+  getFavourites,
+  getAdvice,
+  getChatHistory,
+} from '../api/pages.js';
+import { apiMissing } from '../components/ui.js';
+import '../styles/progress.css';
 import { loadLastAnswers, buildProfile } from '../data/skin-profile.js';
 import { appShell, bindAppShell } from '../components/app-nav.js';
 
@@ -19,6 +35,8 @@ const ICONS = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   logout: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
   arrow: '<path d="m9 6 6 6-6 6"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/>',
+  check: '<path d="m5 12 5 5 9-10"/>',
   fire: '<path d="M12 21c4 0 7-2.8 7-6.8 0-3.2-2-5.7-3.6-7.2.1 1.9-.9 3.4-2.3 3.4C13 7.6 11.5 5 9 3c.3 3-3 5.4-3 10.2C6 18.2 8.6 21 12 21z"/>',
 };
 const icon = (name, size = 20) =>
@@ -27,20 +45,20 @@ const icon = (name, size = 20) =>
 const esc = (text) =>
   String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-// Майбутні віджети: місце й оформлення вже є, дані з'являться у своїх задачах
+// Віджети головної. Для гостя — заглушки з описом; для користувачки — живі дані (крім чату).
 const SOON_WIDGETS = [
   {
     id: 'routine',
     icon: 'drop',
     title: 'Моя рутина сьогодні',
-    text: 'Тут можна буде відмічати ранкові та вечірні кроки догляду.',
+    text: 'Відмічай ранкові та вечірні кроки догляду — серія днів росте з кожним днем.',
     rows: ['Ранок', 'Вечір'],
   },
   {
     id: 'scan',
     icon: 'flask',
     title: 'Аналіз складу',
-    text: 'Встав склад засобу, і LUMI покаже безпечні та небажані компоненти.',
+    text: 'Знайди засіб за назвою, штрих-кодом або фото — LUMI покаже склад і позначки.',
     rows: ['Остання перевірка'],
   },
   {
@@ -54,14 +72,14 @@ const SOON_WIDGETS = [
     id: 'progress',
     icon: 'chart',
     title: 'Прогрес догляду',
-    text: 'Статистика виконаної рутини за тиждень і місяць.',
+    text: 'Статистика виконаної рутини за тиждень і місяць, календар догляду й досягнення.',
     chart: true,
   },
   {
     id: 'favorites',
     icon: 'heart',
     title: 'Улюблені засоби',
-    text: 'Засоби, які ти збережеш, з’являться тут.',
+    text: 'Зберігай засоби, які тобі підходять, — з них LUMI складе рутину.',
     rows: ['Засіб', 'Засіб'],
   },
 ];
@@ -75,10 +93,11 @@ function soonWidget(w) {
       <div class="widget-head">
         <span class="widget-ic">${icon(w.icon)}</span>
         <h2 id="w-${w.id}">${w.title}</h2>
-        <span class="soon">Скоро</span>
+        ${w.id === 'scan' ? '' : '<span class="soon">Після входу</span>'}
       </div>
       <p class="muted small">${w.text}</p>
       ${inner}
+      ${w.id === 'scan' ? `<a class="link-arrow" href="#scan">Спробувати ${icon('arrow', 16)}</a>` : ''}
     </section>`;
 }
 
@@ -136,6 +155,159 @@ function formatToday() {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+// ---------- живі віджети (лише для користувачки) ----------
+const LIVE = {
+  routine: { icon: 'drop', title: 'Моя рутина сьогодні', href: '#routine', more: 'Відкрити рутину' },
+  scan: { icon: 'flask', title: 'Аналіз складу', href: '#scan', more: 'Знайти засіб' },
+  progress: { icon: 'chart', title: 'Прогрес догляду', href: '#progress', more: 'Уся статистика' },
+  favorites: { icon: 'heart', title: 'Улюблені засоби', href: '#favourites', more: 'Усі улюблені' },
+  chat: { icon: 'spark', title: 'Чат з LUMI AI', href: '#chat', more: 'Відкрити чат' },
+};
+
+function liveWidget(id) {
+  const w = LIVE[id];
+  return `
+    <section class="glass widget widget-live widget-${id}" aria-labelledby="w-${id}">
+      <div class="widget-head">
+        <span class="widget-ic">${icon(w.icon)}</span>
+        <h2 id="w-${id}">${w.title}</h2>
+      </div>
+      <div class="widget-body" id="wb-${id}" aria-live="polite"><div class="empty-rows" aria-hidden="true"><div><span></span><i></i></div><div><span></span><i></i></div></div></div>
+      <a class="link-arrow" href="${w.href}">${w.more} ${icon('arrow', 16)}</a>
+    </section>`;
+}
+
+const ring = (pct) => `<div class="ring ring-sm" style="--p:${pct}" role="img" aria-label="Виконано ${pct}%"><span><b>${pct}%</b></span></div>`;
+const note = (text) => `<p class="muted small">${text}</p>`;
+
+async function loadRoutineWidget(root, userId) {
+  const box = root.querySelector('#wb-routine');
+  try {
+    const [c, today] = await Promise.all([getCompleteness(userId), getTodayRoutine(userId).catch(() => null)]);
+    const next = (today?.steps || []).filter((st) => !st.done).slice(0, 3);
+    box.innerHTML = `
+      <div class="w-row">
+        ${ring(c.percent)}
+        <div>
+          <b class="w-big">${c.done} з ${c.total}</b>
+          <span class="muted small">${c.total && c.done === c.total ? 'Усю рутину виконано 🎉' : 'кроків виконано сьогодні'}</span>
+        </div>
+      </div>
+      ${
+        next.length
+          ? `<ul class="w-list">${next.map((st) => `<li>${st.time === 'morning' ? '☀️' : '🌙'} ${esc(st.step)}</li>`).join('')}</ul>`
+          : ''
+      }`;
+  } catch (err) {
+    box.innerHTML = note(apiMissing(err) ? 'Віджет запрацює після злиття бекенду головної (#97).' : 'Пройди тест — і тут з’явиться твоя рутина.');
+  }
+}
+
+async function loadScanWidget(root, userId) {
+  const box = root.querySelector('#wb-scan');
+  try {
+    const recent = (await getRecentProducts(userId)).slice(0, 2);
+    box.innerHTML = recent.length
+      ? `<p class="muted small">Нещодавно переглянуті</p><ul class="w-list">${recent
+          .map((p) => `<li><a href="#scan?id=${p.id}"><b>${esc(p.name)}</b> <span class="muted">${esc(p.brand || '')}</span></a></li>`)
+          .join('')}</ul>`
+      : note('Знайди засіб за назвою, штрих-кодом або фото — LUMI покаже, чи підходить він твоїй шкірі.');
+  } catch {
+    box.innerHTML = note('Знайди засіб за назвою, штрих-кодом або фото.');
+  }
+}
+
+async function loadProgressWidget(root, userId) {
+  const box = root.querySelector('#wb-progress');
+  try {
+    const p = await getRoutineProgress(userId, 7);
+    const daily = p.daily || [];
+    box.innerHTML = `
+      <div class="w-row"><b class="w-big">${p.total_percent}%</b><span class="muted small">виконання за 7 днів</span></div>
+      ${
+        daily.length
+          ? `<div class="mini-bars" role="img" aria-label="Виконання по днях за тиждень">${daily
+              .map((d) => {
+                const pct = d.total ? Math.round((d.done * 100) / d.total) : 0;
+                const day = new Date(`${d.date}T00:00`).toLocaleDateString('uk-UA', { weekday: 'short' });
+                return `<span title="${day}: ${pct}%"><i style="height:${Math.max(pct, 4)}%"></i><small>${day}</small></span>`;
+              })
+              .join('')}</div>`
+          : ''
+      }`;
+  } catch {
+    box.innerHTML = note('Відмічай рутину щодня — тут з’явиться статистика.');
+  }
+}
+
+async function loadFavouritesWidget(root, userId) {
+  const box = root.querySelector('#wb-favorites');
+  try {
+    const list = await getFavourites(userId);
+    box.innerHTML = list.length
+      ? `<ul class="w-list">${list
+          .slice(0, 3)
+          .map(
+            (f) =>
+              `<li><a href="#scan?id=${f.id}"><b>${esc(f.name)}</b> <span class="muted">${esc(f.brand || '')}</span></a>${f.is_safe === false ? ' <span class="w-warn" title="Може не підійти">⚠</span>' : ''}</li>`,
+          )
+          .join('')}</ul>${list.length > 3 ? note(`і ще ${list.length - 3}`) : ''}`
+      : note('Додавай засоби в улюблені на сторінці «Аналіз складу» — з них LUMI складе рутину.');
+  } catch {
+    box.innerHTML = note('Зберігай засоби, які тобі підходять, — з них LUMI складе рутину.');
+  }
+}
+
+async function loadChatWidget(root, userId) {
+  const box = root.querySelector('#wb-chat');
+  try {
+    const { messages } = await getChatHistory(userId);
+    const last = [...messages].reverse().find((m) => m.role === 'assistant');
+    box.innerHTML = last
+      ? `<p class="muted small">Остання відповідь</p><p class="chat-preview">${esc(last.content)}</p>`
+      : `<p class="muted small">Запитай про засіб, компонент або свою рутину.</p>
+         <ul class="w-list"><li><a href="#chat?q=${encodeURIComponent('Як правильно наносити SPF?')}">Як правильно наносити SPF?</a></li>
+         <li><a href="#chat?q=${encodeURIComponent('Чи можна поєднувати ретинол і вітамін C?')}">Чи можна поєднувати ретинол і вітамін C?</a></li></ul>`;
+  } catch {
+    box.innerHTML = note('Запитай про засіб, компонент або свою рутину.');
+  }
+}
+
+// порада дня від LUMI AI (#179) — замінює локальну, якщо прийшла
+async function loadAdvice(root, userId) {
+  const tip = root.querySelector('#day-tip');
+  if (!tip) return;
+  try {
+    const a = await getAdvice(userId);
+    if (a?.text) {
+      tip.innerHTML = `<b>${esc(a.title || 'Порада на сьогодні')}</b><span>${esc(a.text)}</span>`;
+      tip.title = a.general ? 'Загальна порада' : 'Персональна порада від LUMI AI';
+    }
+  } catch {
+    /* лишається порада з результатів тесту */
+  }
+}
+
+// ---------- нагадування (#91) ----------
+async function loadReminder(root, userId) {
+  const box = root.querySelector('#reminder');
+  try {
+    const r = await getReminder(userId);
+    const tone = { morning: 'warn', evening: 'warn', motivation: 'ok', no_routine: 'info' }[r.type] || 'info';
+    const ic = { morning: 'sun', evening: 'bell', motivation: 'check', no_routine: 'spark' }[r.type] || 'bell';
+    const link = r.type === 'no_routine' ? '#quiz' : r.link;
+    const linkText = r.type === 'no_routine' ? 'Пройти тест' : 'До рутини';
+    box.className = `glass reminder reminder-${tone}`;
+    box.innerHTML = `
+      <span class="widget-ic">${icon(ic)}</span>
+      <p>${esc(r.text)}</p>
+      ${link ? `<a class="btn btn-sm ${tone === 'warn' ? 'btn-primary' : 'btn-ghost'}" href="${link}">${linkText}</a>` : ''}`;
+    box.hidden = false;
+  } catch {
+    box.hidden = true; // без нагадування головна працює як раніше
+  }
+}
+
 export function renderHome(root) {
   const user = getSession();
   const guest = !user?.id; // #120: гість переглядає застосунок без реєстрації
@@ -172,7 +344,7 @@ export function renderHome(root) {
           .slice(0, 4)
           .map((t) => `<li class="tag ${t.tone}">${esc(t.text)}</li>`)
           .join('')}</ul>
-        <p class="day-tip"><b>Порада на сьогодні</b>${esc(profile.tips[0])}</p>
+        <p class="day-tip" id="day-tip"><b>Порада на сьогодні</b><span>${esc(profile.tips[0])}</span></p>
         <div class="widget-links">
           <a class="link-arrow" href="#results">Мої результати ${icon('arrow', 16)}</a>
           <a class="link-arrow muted" href="#quiz">Пройти тест знову ${icon('arrow', 16)}</a>
@@ -212,16 +384,33 @@ export function renderHome(root) {
           ${guest ? '' : streakCard()}
         </section>
 
+        ${guest ? '' : '<div class="glass reminder" id="reminder" role="status" hidden></div>'}
+
         <div class="home-grid">
           ${profileCard}
-          ${SOON_WIDGETS.map(soonWidget).join('')}
+          ${
+            guest
+              ? SOON_WIDGETS.map(soonWidget).join('')
+              : ['routine', 'scan'].map(liveWidget).join('') +
+                liveWidget('chat') +
+                ['progress', 'favorites'].map(liveWidget).join('')
+          }
         </div>
       </main>
     </div>
   `);
   bindAppShell(root);
 
-  if (!guest) loadStreak(root, user.id);
+  if (!guest) {
+    loadStreak(root, user.id);
+    loadReminder(root, user.id);
+    loadRoutineWidget(root, user.id);
+    loadScanWidget(root, user.id);
+    loadProgressWidget(root, user.id);
+    loadFavouritesWidget(root, user.id);
+    loadChatWidget(root, user.id);
+    loadAdvice(root, user.id);
+  }
 
   // ім'я з бекенду (#100)
   if (!guest) getUserName(user).then((name) => {
