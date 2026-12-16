@@ -110,6 +110,6 @@ def product_details(product_id: int, user_id: Optional[int] = None):
     if ai:
         product.update({k: ai.get(k) for k in ("is_safe", "reasons", "usage")})
     else:
-        is_safe, reasons = safety_check(product["effects"], get_skin_profile(user_id))
+        is_safe, reasons = safety_check(product["effects"], get_skin_profile(user_id), product.get("ingredients") or "")
         product.update({"is_safe": is_safe, "reasons": reasons, "usage": None})
     return product
