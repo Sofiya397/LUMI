@@ -2,9 +2,11 @@
 // #121 — макет: окремий вигляд для гостя і для користувачки, навігація на інші сторінки.
 // #122 — коротка інформація: ім'я та email з БД, тип шкіри, серія днів (вогник).
 // Гість бачить лише навігацію, без іконки, імені, email, типу шкіри й вогника.
+// Адміністратор (#287): позначка ролі, статистика LUMI замість типу шкіри й серії і швидкі переходи в адмін-панель.
 import { getSession } from '../api/auth.js';
 import { getUserInfo, getSkinType, getStreak } from '../api/user.js';
 import { appShell, bindAppShell } from '../components/app-nav.js';
+import { adminUsers, adminRatingStats } from '../api/pages.js';
 import { loadLastAnswers, buildProfile } from '../data/skin-profile.js';
 
 const ICONS = {
@@ -43,7 +45,14 @@ const LINKS = [
   { href: '#about', icon: 'about', title: 'Про LUMI', text: 'Ідея, команда і як ми бережемо дані' },
 ];
 
-const ADMIN_LINK = { href: '#admin', icon: 'admin', title: 'Адмін-панель', text: 'Користувачі й журнал аудиту' };
+const ADMIN_QUICK = [
+  ['users', 'Користувачі'],
+  ['products', 'Продукти'],
+  ['posts', 'Модерація'],
+  ['audit', 'Журнал аудиту'],
+];
+
+const ADMIN_LINK = { href: '#admin', icon: 'admin', title: 'Адмін-панель', text: 'Користувачі, продукти, модерація, журнал' };
 
 function linksList(user) {
   const links = user?.role === 'admin' ? [ADMIN_LINK, ...LINKS] : LINKS;
@@ -90,6 +99,7 @@ function guestView() {
 function userView(user) {
   const name = user.username || (user.email ? user.email.split('@')[0] : '');
   const initial = (name || '?').trim().charAt(0).toUpperCase();
+  const isAdmin = user.role === 'admin';
   return `
     <main class="profile-main page-x">
       <h1 class="display profile-title">Профіль</h1>
@@ -98,8 +108,26 @@ function userView(user) {
           <span class="profile-avatar" aria-hidden="true">${esc(initial)}</span>
           <h2 id="profile-name">${esc(name)}</h2>
           <p class="muted profile-email" id="profile-email">${esc(user.email || '')}</p>
+          ${isAdmin ? '<span class="role-badge">Адміністратор</span>' : ''}
 
-          <div class="profile-stats">
+          ${
+            isAdmin
+              ? `<div class="profile-stats">
+            <div class="profile-stat" id="stat-users">
+              <span class="stat-ic">${icon('admin')}</span>
+              <span class="stat-label">Користувачів</span>
+              <b class="stat-value"><i class="stat-skeleton"></i></b>
+            </div>
+            <div class="profile-stat" id="stat-rating">
+              <span class="stat-ic">${icon('rate')}</span>
+              <span class="stat-label">Середня оцінка</span>
+              <b class="stat-value"><i class="stat-skeleton"></i></b>
+            </div>
+          </div>
+          <nav class="admin-quick" aria-label="Швидкі переходи в адмін-панель">
+            ${ADMIN_QUICK.map(([tab, label]) => `<a class="btn btn-ghost btn-sm" href="#admin?tab=${tab}">${label}</a>`).join('')}
+          </nav>`
+              : `<div class="profile-stats">
             <div class="profile-stat" id="stat-skin">
               <span class="stat-ic">${icon('drop')}</span>
               <span class="stat-label">Тип шкіри</span>
@@ -110,7 +138,8 @@ function userView(user) {
               <span class="stat-label">Серія догляду</span>
               <b class="stat-value"><i class="stat-skeleton"></i></b>
             </div>
-          </div>
+          </div>`
+          }
           <p class="profile-error small" id="profile-error" hidden></p>
 
           <button class="btn btn-ghost profile-logout" type="button" data-logout>${icon('logout', 18)}Вийти з акаунта</button>
@@ -148,6 +177,16 @@ async function loadInfo(root, user) {
     })
     .catch(() => (failed = true))
     .finally(showError);
+
+  if (user.role === 'admin') {
+    adminUsers(user.id)
+      .then((list) => setStat('stat-users', `${list.length}`))
+      .catch(() => setStat('stat-users', '—'));
+    adminRatingStats(user.id)
+      .then((r) => setStat('stat-rating', r.count ? `${r.average.toFixed(1)} ★ <small class="muted">(${r.count})</small>` : 'Ще немає'))
+      .catch(() => setStat('stat-rating', '—'));
+    return;
+  }
 
   // 2. тип шкіри: з бекенду; якщо ендпоінт ще недоступний — з останнього тесту на цьому пристрої
   getSkinType(user.id)

@@ -216,3 +216,26 @@
     border: 1px solid var(--line);
   }
 }
+
+/* адміністратор у профілі */
+.role-badge {
+  align-self: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--accent2), var(--accent));
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.admin-quick {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.profile-stat small {
+  font-size: 12px;
+  font-weight: 600;
+}
