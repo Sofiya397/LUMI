@@ -6,7 +6,6 @@ import { renderLogin } from './pages/login.js';
 import { renderHome } from './pages/home.js';
 import { renderQuiz } from './pages/quiz.js';
 import { renderResults } from './pages/results.js';
-import { renderSoon } from './pages/soon.js';
 import { renderProfile } from './pages/profile.js';
 import { renderSettings } from './pages/settings.js';
 import { renderContact } from './pages/contact.js';
@@ -18,6 +17,8 @@ import { renderFavourites } from './pages/favourites.js';
 import { renderRoutine } from './pages/routine.js';
 import { renderProgress } from './pages/progress.js';
 import { renderReports, renderReportPrint } from './pages/reports.js';
+import { renderFeed } from './pages/feed.js';
+import { renderAdmin } from './pages/admin.js';
 
 const ROUTES = {
   welcome: (root) => renderWelcome(root),
@@ -28,7 +29,7 @@ const ROUTES = {
   results: (root) => renderResults(root),
   profile: (root) => renderProfile(root),
   scan: (root) => renderScan(root),
-  feed: (root) => renderSoon(root, 'feed'),
+  feed: (root) => renderFeed(root),
   progress: (root) => renderProgress(root),
   // розділи, що відкриваються з профілю (#6)
   settings: (root) => renderSettings(root),
@@ -41,6 +42,7 @@ const ROUTES = {
   rate: (root) => renderRate(root),
   about: (root) => renderAbout(root),
   'privacy-policy': (root) => renderPrivacyPolicy(root),
+  admin: (root) => renderAdmin(root),
 };
 
 // при відкритті застосунку — стартова сторінка (#1)

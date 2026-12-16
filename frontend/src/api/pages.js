@@ -61,3 +61,36 @@ export const recognizeProduct = (userId, file) => {
 export const getRoutineProgress = (userId, period = 7) => request(`/progress/routine${q({ user_id: userId, period })}`);
 export const getMonthlySummary = (userId, month) => request(`/reports/summary${q({ user_id: userId, month })}`);
 export const getSkinProgress = (userId) => request(`/progress/skin${q({ user_id: userId })}`);
+
+// ---------- Share Profile (#229, #232) ----------
+export const getFeed = (page = 1, limit = 10) => request(`/posts${q({ page, limit })}`);
+export const createPost = (userId, photo, description) => {
+  const form = new FormData();
+  form.append('photo', photo);
+  form.append('description', description);
+  return upload(`/posts${q({ user_id: userId })}`, form);
+};
+export const deletePost = (userId, postId) =>
+  request(`/posts/${encodeURIComponent(postId)}${q({ user_id: userId })}`, { method: 'DELETE' });
+
+// ---------- Адмін-панель (#287) ----------
+export const adminUsers = (adminId) => request(`/admin/users${q({ user_id: adminId })}`);
+export const adminAudit = (adminId, filters = {}) => request(`/admin/audit${q({ user_id: adminId, ...filters })}`);
+// статистика оцінок (#297): { average, count, distribution: {"1".."5"}, reviews: [{ user_id, username, stars, review, updated_at }] }
+export const adminRatingStats = (adminId) => request(`/admin/ratings/stats${q({ user_id: adminId })}`);
+// блокування і видалення користувачів, видалення постів (#300, FR-50)
+export const adminBlockUser = (adminId, targetId, blocked) =>
+  request(`/admin/users/${encodeURIComponent(targetId)}/block${q({ user_id: adminId })}`, { method: 'PATCH', body: { blocked } });
+export const adminDeleteUser = (adminId, targetId) =>
+  request(`/admin/users/${encodeURIComponent(targetId)}${q({ user_id: adminId })}`, { method: 'DELETE' });
+export const adminDeletePost = (adminId, postId) =>
+  request(`/admin/posts/${encodeURIComponent(postId)}${q({ user_id: adminId })}`, { method: 'DELETE' });
+// каталог продуктів (#294, FR-48)
+export const adminCreateProduct = (adminId, body) => request(`/admin/products${q({ user_id: adminId })}`, { method: 'POST', body });
+export const adminUpdateProduct = (adminId, productId, body) =>
+  request(`/admin/products/${encodeURIComponent(productId)}${q({ user_id: adminId })}`, { method: 'PUT', body });
+export const adminDeleteProduct = (adminId, productId) =>
+  request(`/admin/products/${encodeURIComponent(productId)}${q({ user_id: adminId })}`, { method: 'DELETE' });
+// email підтримки (#303)
+export const adminSetSupportEmail = (adminId, email) =>
+  request(`/admin/settings/support-email${q({ user_id: adminId })}`, { method: 'PUT', body: { email } });

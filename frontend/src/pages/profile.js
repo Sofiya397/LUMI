@@ -22,6 +22,7 @@ const ICONS = {
   arrow: '<path d="m9 6 6 6-6 6"/>',
   logout: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
   heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+  admin: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
   guest: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.9-3.8 3.9-6 7.5-6s6.6 2.2 7.5 6"/>',
 };
 const icon = (name, size = 20) =>
@@ -42,10 +43,13 @@ const LINKS = [
   { href: '#about', icon: 'about', title: 'Про LUMI', text: 'Ідея, команда і як ми бережемо дані' },
 ];
 
-function linksList() {
+const ADMIN_LINK = { href: '#admin', icon: 'admin', title: 'Адмін-панель', text: 'Користувачі й журнал аудиту' };
+
+function linksList(user) {
+  const links = user?.role === 'admin' ? [ADMIN_LINK, ...LINKS] : LINKS;
   return `
     <nav class="glass profile-links" aria-label="Розділи профілю">
-      ${LINKS.map(
+      ${links.map(
         (l) => `
         <a class="profile-link" href="${l.href}">
           <span class="widget-ic">${icon(l.icon)}</span>
@@ -111,7 +115,7 @@ function userView(user) {
 
           <button class="btn btn-ghost profile-logout" type="button" data-logout>${icon('logout', 18)}Вийти з акаунта</button>
         </section>
-        ${linksList()}
+        ${linksList(user)}
       </div>
     </main>`;
 }

@@ -13,6 +13,7 @@ const ICONS = {
   profile: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.9-3.8 3.9-6 7.5-6s6.6 2.2 7.5 6"/>',
   privacy: '<path d="M12 3 5 6v5.5c0 4.3 3 7.8 7 9.5 4-1.7 7-5.2 7-9.5V6z"/><path d="m9 12 2.2 2.2L15.5 10"/>',
   logout: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
+  admin: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
 };
 const icon = (name, size = 22) =>
   `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -28,6 +29,8 @@ export const NAV_ITEMS = [
   { id: 'progress', title: 'Прогрес', short: 'Прогрес' },
   { id: 'profile', title: 'Профіль', short: 'Профіль' },
 ];
+// Адмін-панель (#287) — у бічному меню лише для ролі admin; на телефоні — з профілю
+const ADMIN_ITEM = { id: 'admin', title: 'Адмін-панель', short: 'Адмін' };
 
 function sideUser(user) {
   // гість (#120): замість картки користувача — вхід і реєстрація
@@ -50,7 +53,7 @@ function sideUser(user) {
 }
 
 function sideNav(active, user) {
-  const links = NAV_ITEMS
+  const links = [...NAV_ITEMS, ...(user?.role === 'admin' ? [ADMIN_ITEM] : [])]
     .map(
       (n) => `<a class="side-link${n.id === active ? ' on' : ''}" href="#${n.id}"${
         n.id === active ? ' aria-current="page"' : ''

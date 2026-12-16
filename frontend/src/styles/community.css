@@ -1,0 +1,226 @@
+/* Share Profile (#225/#226) і адмін-панель (#287/#288) */
+/* ---------- Share Profile ---------- */
+.feed {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+@media (min-width: 760px) {
+  .feed {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1300px) {
+  .feed {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.feed > .skeleton-list,
+.feed > .empty-state {
+  grid-column: 1 / -1;
+}
+.post {
+  border-radius: var(--radius);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  animation: rise 0.45s ease both;
+}
+.post-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+}
+.post-head b {
+  color: var(--plum);
+}
+.post-img {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  background: var(--soft);
+}
+.post-text {
+  padding: 12px 16px 16px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.feed-page .note.glass {
+  padding: 14px 16px;
+  border-radius: 18px;
+}
+
+/* ---------- Admin ---------- */
+.admin-page .tabs {
+  margin-bottom: -4px;
+}
+.audit-filters {
+  grid-template-columns: 1fr;
+}
+@media (min-width: 640px) {
+  .audit-filters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* статистика оцінок (FR-49) */
+.rating-summary {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 18px;
+  align-items: center;
+}
+@media (min-width: 640px) {
+  .rating-summary {
+    grid-template-columns: 200px 1fr;
+  }
+}
+.rating-avg {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--glass-strong);
+  border: 1px solid var(--line);
+}
+.rating-avg b {
+  font-family: var(--font-display);
+  font-size: 48px;
+  line-height: 1;
+  color: var(--plum);
+}
+.stars-inline {
+  color: #e8a93a;
+  letter-spacing: 2px;
+}
+.stars-inline i {
+  font-style: normal;
+  color: var(--line);
+}
+.rating-dist {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rating-dist li {
+  display: grid;
+  grid-template-columns: 38px 1fr 32px;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--plum);
+}
+.rating-dist b {
+  text-align: right;
+}
+.review-item .grow b {
+  display: inline;
+  margin-right: 6px;
+}
+.admin-page .list {
+  padding: 0;
+  margin: 0;
+}
+
+/* користувачі: дії і заблоковані */
+.row-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+.row-actions .btn {
+  margin-left: 4px;
+}
+.row-blocked td {
+  opacity: 0.55;
+}
+.row-blocked td.row-actions {
+  opacity: 1;
+}
+@media (max-width: 759px) {
+  .row-actions {
+    text-align: left;
+  }
+  .row-actions .btn {
+    margin: 4px 6px 0 0;
+  }
+}
+
+/* продукти */
+.product-form .span-all {
+  grid-column: 1 / -1;
+}
+button.product-row {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* модерація */
+.mod-grid {
+  display: grid;
+  gap: 10px;
+}
+@media (min-width: 900px) {
+  .mod-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.mod-grid > .skeleton-list,
+.mod-grid > .empty-state {
+  grid-column: 1 / -1;
+}
+.mod-post {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 18px;
+  background: var(--glass-strong);
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+.mod-post img {
+  width: 72px;
+  height: 90px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  object-fit: cover;
+  background: var(--soft);
+}
+.mod-post b {
+  color: var(--plum);
+}
+.mod-post .small {
+  overflow-wrap: anywhere;
+}
+.row-actions:empty {
+  display: none;
+}
+
+/* вхід адміністратора (#290) */
+.admin-login {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding-block: 32px;
+}
+.admin-login-card {
+  width: min(440px, 100%);
+  padding: 28px;
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.admin-login-card .btn-primary {
+  width: 100%;
+}
