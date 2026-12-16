@@ -90,7 +90,7 @@ async function load(root, user) {
       btn.disabled = true;
       try {
         await removeFavourite(user.id, btn.dataset.remove);
-        toast('Видалено з улюблених');
+        toast('Видалено з улюблених — рутину LUMI перебудує автоматично');
         load(root, user);
       } catch (err) {
         btn.disabled = false;

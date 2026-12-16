@@ -1,8 +1,12 @@
 // Результати тесту (#105). #148: «Пройти тест знову» лишилась одна — внизу сторінки.
 // 1. Повідомлення про створений профіль, тип шкіри і коротка інформація.
-// 2. Секції «Аналіз від LUMI AI» і «Твій персональний догляд».
-//    Аналіз і засоби з бази даних залежать від AI agent chat #82 — для них підготовлене місце.
+// 2. «Аналіз від LUMI AI» (#178): POST /ai/share-profile → analysis і топ-3 засоби з каталогу
+//    (brand, name, price, reason, shop_url). Без згоди (403), без тесту на сервері (404) чи без AI (503)
+//    показуємо пояснення і базові поради з відповідей. Результат кешується, поки відповіді тесту ті самі.
+// 3. «Твій персональний догляд» — кроки за відповідями.
 import { getSession } from '../api/auth.js';
+import { shareProfile } from '../api/pages.js';
+import { apiMissing } from '../components/ui.js';
 import { appShell, guestGate } from '../components/app-nav.js';
 import { loadLastAnswers, buildProfile } from '../data/skin-profile.js';
 
@@ -28,7 +32,6 @@ function routineList(steps) {
           <div class="care-body">
             <b>${esc(s.step)}</b>
             <span class="muted">${esc(s.what)}</span>
-            <span class="product-slot">${icon('bottle', 16)}Засіб з каталогу LUMI — скоро</span>
           </div>
         </li>`,
       )
@@ -93,13 +96,11 @@ export function renderResults(root) {
             <div class="result-card-head">
               <span class="result-card-ic">${icon('spark')}</span>
               <h2 id="ai-title">Аналіз від LUMI AI</h2>
-              <span class="soon">Скоро</span>
             </div>
-            <p class="muted">LUMI AI готує детальний аналіз твоєї шкіри за відповідями тесту. Він з’явиться тут найближчим часом.</p>
-            <div class="skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-            <ul class="tips">
-              ${profile.tips.map((t) => `<li>${esc(t)}</li>`).join('')}
-            </ul>
+            <div id="ai-body" aria-live="polite">
+              <p class="muted">LUMI AI аналізує твій знеособлений профіль шкіри…</p>
+              <div class="skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            </div>
           </section>
 
           <!-- 3. Твій персональний догляд -->
@@ -129,4 +130,69 @@ export function renderResults(root) {
       </main>
     </div>
   `;
+  loadAnalysis(root, user, answers, profile);
+}
+
+// ---------- аналіз від LUMI AI (#178) ----------
+const CACHE = (id) => `lumi_ai_analysis_${id}`;
+
+function tipsList(profile) {
+  return `<ul class="tips">${profile.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
+}
+
+function analysisView(data) {
+  return `
+    <p class="ai-text">${esc(data.analysis)}</p>
+    <h3 class="ai-sub">Топ-3 засоби для тебе</h3>
+    <ol class="top-products">
+      ${data.top_products
+        .map(
+          (p, i) => `
+        <li>
+          <span class="care-num">${i + 1}</span>
+          <div class="care-body">
+            <a class="top-name" href="#scan?id=${p.id}"><span class="muted">${esc(p.brand || '')}</span> ${esc(p.name)}</a>
+            <span class="muted">${esc(p.reason)}</span>
+            <span class="top-meta">
+              ${p.price ? `<b>${p.price} грн</b>` : ''}
+              <a href="${esc(p.shop_url)}" target="_blank" rel="noopener">Де купити ↗</a>
+            </span>
+          </div>
+        </li>`,
+        )
+        .join('')}
+    </ol>
+    <p class="ai-note">LUMI AI отримав лише знеособлений профіль шкіри — без імені, email і статі. Поради не замінюють консультацію дерматолога.</p>`;
+}
+
+async function loadAnalysis(root, user, answers, profile) {
+  const box = root.querySelector('#ai-body');
+  const key = JSON.stringify(answers);
+  try {
+    const cached = JSON.parse(localStorage.getItem(CACHE(user.id)) || 'null');
+    if (cached?.key === key) {
+      box.innerHTML = analysisView(cached.data);
+      return;
+    }
+  } catch {
+    /* кеш недоступний — просто запитуємо */
+  }
+  try {
+    const data = await shareProfile(user.id);
+    box.innerHTML = analysisView(data);
+    try {
+      localStorage.setItem(CACHE(user.id), JSON.stringify({ key, data }));
+    } catch {
+      /* без кешу */
+    }
+  } catch (err) {
+    const byStatus = {
+      403: `Аналіз будується на знеособленому профілі шкіри, тому потрібна твоя згода. <a href="#settings">Дозволити в Налаштуваннях</a> · <a href="#privacy-policy?section=ai">Що передається?</a>`,
+      404: 'Відповіді тесту ще не збережені на сервері. <a href="#quiz">Пройди тест ще раз</a>.',
+    };
+    const text = apiMissing(err)
+      ? 'LUMI AI ще не підключений до цього сервера. Поки що базові поради за твоїми відповідями:'
+      : byStatus[err.status] || 'LUMI AI зараз недоступний — спробуй пізніше. Поки що базові поради за твоїми відповідями:';
+    box.innerHTML = `<p class="muted">${text}</p>${tipsList(profile)}`;
+  }
 }

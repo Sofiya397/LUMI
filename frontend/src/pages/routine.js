@@ -2,6 +2,7 @@
 // 1. Чек-лист на сьогодні: ранок і вечір, відмітки, відсоток виконання, скидається о 00:00 (FR-20, #99).
 //    Відмітки рахуються в серію днів (вогник) на головній і в профілі.
 // 2. Рутина з улюблених засобів від LUMI AI (FR-31, #183): SPF лише вранці, кислоти й ретиноїди — ввечері.
+//    Після зміни улюблених бекенд перебудовує її сам (#254), сторінка про це каже (#253).
 import { getSession } from '../api/auth.js';
 import { getTodayRoutine, checkStep, getRoutine, generateRoutine } from '../api/pages.js';
 import { appShell, bindAppShell, guestGate } from '../components/app-nav.js';
@@ -39,7 +40,7 @@ export function renderRoutine(root) {
           <span class="card-ic">${icon('spark')}</span>
           <h2 id="ai-title">Рутина з моїх улюблених засобів</h2>
         </div>
-        <p class="muted small">LUMI AI розставляє твої улюблені засоби по кроках: SPF — лише вранці, кислоти й ретиноїди — лише ввечері.</p>
+        <p class="muted small">LUMI AI розставляє твої улюблені засоби по кроках: SPF — лише вранці, кислоти й ретиноїди — лише ввечері. Коли ти додаєш або видаляєш улюблений засіб, рутина перебудовується автоматично.</p>
         <div id="ai-routine">${skeletonRows(3)}</div>
       </section>
     </main>`,
