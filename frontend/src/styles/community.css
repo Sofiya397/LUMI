@@ -1,0 +1,542 @@
+/* Share Profile (#225/#226) і адмін-панель (#287/#288) */
+/* ---------- Share Profile ---------- */
+.feed {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+@media (min-width: 760px) {
+  .feed {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1300px) {
+  .feed {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.feed > .skeleton-list,
+.feed > .empty-state {
+  grid-column: 1 / -1;
+}
+.post {
+  border-radius: var(--radius);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  animation: rise 0.45s ease both;
+}
+.post-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+}
+.post-head b {
+  color: var(--plum);
+}
+.post-img {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  background: var(--soft);
+}
+.post-text {
+  padding: 12px 16px 16px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.feed-page .note.glass {
+  padding: 14px 16px;
+  border-radius: 18px;
+}
+
+/* ---------- Admin ---------- */
+.audit-filters {
+  grid-template-columns: 1fr;
+}
+@media (min-width: 640px) {
+  .audit-filters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* статистика оцінок (FR-49) */
+.rating-summary {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 18px;
+  align-items: center;
+}
+@media (min-width: 640px) {
+  .rating-summary {
+    grid-template-columns: 200px 1fr;
+  }
+}
+.rating-avg {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--glass-strong);
+  border: 1px solid var(--line);
+}
+.rating-avg b {
+  font-family: var(--font-display);
+  font-size: 48px;
+  line-height: 1;
+  color: var(--plum);
+}
+.stars-inline {
+  color: #e8a93a;
+  letter-spacing: 2px;
+}
+.stars-inline i {
+  font-style: normal;
+  color: var(--line);
+}
+.rating-dist {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rating-dist li {
+  display: grid;
+  grid-template-columns: 38px 1fr 32px;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--plum);
+}
+.rating-dist b {
+  text-align: right;
+}
+.review-item .grow b {
+  display: inline;
+  margin-right: 6px;
+}
+.admin-page .list {
+  padding: 0;
+  margin: 0;
+}
+
+/* користувачі: дії і заблоковані */
+.row-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+.row-actions .btn {
+  margin-left: 4px;
+}
+.row-blocked td {
+  opacity: 0.55;
+}
+.row-blocked td.row-actions {
+  opacity: 1;
+}
+@media (max-width: 759px) {
+  .row-actions {
+    text-align: left;
+  }
+  .row-actions .btn {
+    margin: 4px 6px 0 0;
+  }
+}
+
+/* продукти */
+.product-form .span-all {
+  grid-column: 1 / -1;
+}
+button.product-row {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* модерація */
+.mod-grid {
+  display: grid;
+  gap: 10px;
+}
+@media (min-width: 900px) {
+  .mod-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.mod-grid > .skeleton-list,
+.mod-grid > .empty-state {
+  grid-column: 1 / -1;
+}
+.mod-post {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 18px;
+  background: var(--glass-strong);
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+.mod-post img {
+  width: 72px;
+  height: 90px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  object-fit: cover;
+  background: var(--soft);
+}
+.mod-post b {
+  color: var(--plum);
+}
+.mod-post .small {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 759px) {
+  .row-actions:empty {
+    display: none;
+  }
+}
+.row-actions {
+  vertical-align: middle;
+}
+
+/* вхід адміністратора (#290) */
+.admin-login {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding-block: 32px;
+}
+.admin-login-card {
+  width: min(440px, 100%);
+  padding: 28px;
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.admin-login-card .btn-primary {
+  width: 100%;
+}
+
+
+/* ================= кабінет адміністратора: власне меню ================= */
+.admin-shell {
+  min-height: 100dvh;
+}
+.adm-side {
+  display: none;
+}
+.adm-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 0 0 20px 20px;
+}
+.adm-topbar .adm-brand {
+  margin-right: auto;
+}
+.adm-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  color: var(--plum);
+  font-family: var(--font-display);
+  font-size: 22px;
+}
+.adm-brand span {
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--plum);
+  color: #fff;
+}
+.adm-chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 12px 16px 4px;
+  scrollbar-width: none;
+}
+.adm-chips::-webkit-scrollbar {
+  display: none;
+}
+.adm-chips .adm-link {
+  flex-shrink: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--glass-strong);
+  border: 1px solid var(--line);
+}
+.adm-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  text-decoration: none;
+  color: var(--sub);
+  font-weight: 700;
+  font-size: 14px;
+  transition: background 0.2s, color 0.2s;
+}
+.adm-link:hover {
+  background: var(--soft);
+  color: var(--plum);
+}
+.adm-link.on {
+  background: linear-gradient(135deg, var(--accent2), var(--accent));
+  border-color: transparent;
+  color: var(--on-accent);
+  box-shadow: 0 8px 20px rgba(194, 88, 128, 0.25);
+}
+.adm-link:focus-visible {
+  outline: 2px solid var(--accent2);
+  outline-offset: 2px;
+}
+.adm-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 12px;
+  padding-bottom: 40px;
+  min-width: 0;
+}
+.admin-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.admin-title {
+  font-size: clamp(30px, 5vw, 42px);
+  line-height: 1.1;
+}
+@media (min-width: 1000px) {
+  .admin-shell {
+    display: grid;
+    grid-template-columns: 264px minmax(0, 1fr);
+    gap: 8px;
+    padding-left: 16px;
+  }
+  .adm-topbar,
+  .adm-chips {
+    display: none;
+  }
+  .adm-side {
+    position: sticky;
+    top: 16px;
+    height: calc(100dvh - 32px);
+    margin-block: 16px;
+    padding: 22px 14px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+  .adm-side .adm-brand {
+    padding-inline: 10px;
+  }
+  .adm-links {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .adm-user {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px;
+    border-radius: 16px;
+    background: var(--glass-strong);
+    border: 1px solid var(--line);
+  }
+  .adm-user .avatar {
+    width: 36px;
+    height: 36px;
+    font-size: 15px;
+  }
+  .adm-user b {
+    color: var(--plum);
+    font-size: 14px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .adm-foot {
+    display: flex;
+    gap: 6px;
+  }
+  .adm-foot .btn {
+    flex: 1;
+  }
+  .adm-main {
+    padding-top: 28px;
+  }
+}
+
+/* огляд */
+.admin-panel.overview {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  backdrop-filter: none;
+}
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (min-width: 1100px) {
+  .kpis {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  border-radius: 22px;
+  text-decoration: none;
+  color: inherit;
+  transition: transform 0.2s;
+}
+.kpi:hover {
+  transform: translateY(-2px);
+}
+.kpi b {
+  font-family: var(--font-display);
+  font-size: clamp(26px, 4vw, 36px);
+  color: var(--plum);
+  line-height: 1.1;
+}
+.kpi.warn b {
+  color: var(--bad);
+}
+.ov-block {
+  padding: 18px;
+  border-radius: var(--radius);
+  background: var(--glass);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(18px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.ov-block .card-head .link-arrow {
+  margin-left: auto;
+  font-size: 13px;
+}
+.ov-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ov-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.ov-list .grow {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+.ov-list b {
+  color: var(--plum);
+}
+.ov-posts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.ov-posts img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 14px;
+  display: block;
+  background: var(--soft);
+}
+
+/* користувачі */
+.users-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.users-tools .search-box {
+  flex: 1 1 260px;
+}
+
+/* продукти: список зліва, редактор справа */
+.prod-layout {
+  display: grid;
+  gap: 14px;
+}
+@media (min-width: 1100px) {
+  .prod-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    align-items: start;
+  }
+  .prod-editor {
+    position: sticky;
+    top: 16px;
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+  }
+}
+.prod-editor {
+  padding: 16px;
+  border-radius: 20px;
+}
+#p-body .list {
+  max-height: 70dvh;
+  overflow-y: auto;
+}
+button.product-row.on {
+  background: var(--soft);
+  outline: 2px solid var(--accent2);
+}
+.nowrap {
+  white-space: nowrap;
+}
+/* заголовок розділу вже є в шапці — у картці не дублюємо */
+.admin-panel > .card-head > h2 {
+  display: none;
+}
+.admin-panel > .card-head {
+  justify-content: flex-end;
+}
+.admin-panel > .card-head .btn {
+  margin-left: auto;
+}
+.admin-panel .table td {
+  vertical-align: middle;
+}

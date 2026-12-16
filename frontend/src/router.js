@@ -6,18 +6,21 @@ import { renderLogin } from './pages/login.js';
 import { renderHome } from './pages/home.js';
 import { renderQuiz } from './pages/quiz.js';
 import { renderResults } from './pages/results.js';
-import { renderSoon } from './pages/soon.js';
 import { renderProfile } from './pages/profile.js';
 import { renderSettings } from './pages/settings.js';
 import { renderContact } from './pages/contact.js';
 import { renderRate } from './pages/rate.js';
 import { renderAbout } from './pages/about.js';
 import { renderPrivacyPolicy } from './pages/privacy-policy.js';
-import { renderScan } from './pages/scan.js';
+import { renderScan, renderCompare } from './pages/scan.js';
 import { renderFavourites } from './pages/favourites.js';
 import { renderRoutine } from './pages/routine.js';
 import { renderProgress } from './pages/progress.js';
 import { renderReports, renderReportPrint } from './pages/reports.js';
+import { renderFeed } from './pages/feed.js';
+import { renderAdmin } from './pages/admin.js';
+import { renderChat } from './pages/chat.js';
+import { mountChatFab } from './components/chat-fab.js';
 
 const ROUTES = {
   welcome: (root) => renderWelcome(root),
@@ -28,7 +31,7 @@ const ROUTES = {
   results: (root) => renderResults(root),
   profile: (root) => renderProfile(root),
   scan: (root) => renderScan(root),
-  feed: (root) => renderSoon(root, 'feed'),
+  feed: (root) => renderFeed(root),
   progress: (root) => renderProgress(root),
   // розділи, що відкриваються з профілю (#6)
   settings: (root) => renderSettings(root),
@@ -41,6 +44,9 @@ const ROUTES = {
   rate: (root) => renderRate(root),
   about: (root) => renderAbout(root),
   'privacy-policy': (root) => renderPrivacyPolicy(root),
+  admin: (root) => renderAdmin(root),
+  chat: (root) => renderChat(root),
+  compare: (root) => renderCompare(root),
 };
 
 // при відкритті застосунку — стартова сторінка (#1)
@@ -56,6 +62,7 @@ export function startRouter(root) {
     const name = location.hash.slice(1).split('?')[0];
     const page = ROUTES[name] || ROUTES[DEFAULT_ROUTE];
     page(root);
+    mountChatFab(ROUTES[name] ? name : DEFAULT_ROUTE);
     window.scrollTo(0, 0);
   };
   window.addEventListener('hashchange', render);
