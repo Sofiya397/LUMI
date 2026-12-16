@@ -105,7 +105,8 @@ export function renderLogin(root) {
 
   function onLoggedIn(result, email) {
     saveSession({ id: result.user_id, username: result.username, role: result.role, email: email.toLowerCase() });
-    navigate('home'); // успішний вхід → головний екран (#19)
+    // успішний вхід → головний екран (#19); адміністратор — одразу в адмін-панель (#287)
+    navigate(result.role === 'admin' ? 'admin' : 'home');
   }
 
   function showLoginError(error) {

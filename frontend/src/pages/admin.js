@@ -1,5 +1,7 @@
 // Адмін-панель (#287 — макет, #288 — адаптивність). Доступ лише з роллю admin (FR-47, #130).
 // Вхід адміністратора (#290): #admin без сесії показує окрему форму входу; акаунт без ролі admin не пускає.
+// Адміністратор не користується застосунком як звичайний користувач: після входу він бачить лише
+// цей кабінет (роутер перекидає з будь-якої сторінки застосунку сюди).
 // Окремий «кабінет адміністратора»: власне бічне меню (на телефоні — меню-стрічка зверху),
 // розділи відкриваються за адресою #admin?tab=… (працює «Назад» у браузері).
 // Розділи:
@@ -12,6 +14,8 @@
 // - Підтримка: зміна email, на який приходять звернення (FR-44, #303)
 import { getSession, loginUser, saveSession, clearSession } from '../api/auth.js';
 import {
+  updateProfile,
+  updatePassword,
   adminUsers,
   adminAudit,
   adminRatingStats,
@@ -40,6 +44,7 @@ const SECTIONS = [
   ['ratings', 'star', 'Оцінки', 'Відгуки про LUMI'],
   ['audit', 'file', 'Журнал аудиту', 'Хто, що і коли зробив'],
   ['support', 'mail', 'Налаштування', 'Email підтримки'],
+  ['account', 'user', 'Мій акаунт', 'Ім’я, email, пароль'],
 ];
 
 const ACTIONS = {
@@ -73,6 +78,7 @@ const SHOW = {
   ratings: showRatings,
   posts: showModeration,
   support: showSupport,
+  account: showAccount,
 };
 
 export function renderAdmin(root) {
@@ -141,13 +147,11 @@ function adminShell(active, user, content) {
           <span class="grow"><b>${esc(name)}</b><span class="muted small">Адміністратор</span></span>
         </div>
         <div class="adm-foot">
-          <a class="btn btn-ghost btn-sm" href="#home">${icon('arrowLeft', 16)} На сайт</a>
           <button class="btn btn-ghost btn-sm" type="button" data-admin-logout>${icon('logout', 16)} Вийти</button>
         </div>
       </aside>
       <div class="adm-topbar glass">
         <a class="adm-brand" href="#admin?tab=overview"><img src="/logo.svg" width="28" height="28" alt="" /><b>LUMI</b><span>admin</span></a>
-        <a class="btn btn-ghost btn-sm" href="#home">На сайт</a>
         <button class="btn btn-ghost btn-sm icon-only" type="button" data-admin-logout aria-label="Вийти">${icon('logout', 16)}</button>
       </div>
       <nav class="adm-chips" aria-label="Розділи адмін-панелі">${links}</nav>
@@ -716,7 +720,7 @@ function renderAdminLogin(root) {
           <p class="field-error" id="a-error" role="alert"></p>
           <button class="btn btn-primary" type="submit">Увійти</button>
         </form>
-        <a class="link-arrow" href="#welcome">На сайт LUMI ${icon('arrow', 16)}</a>
+        <a class="link-arrow" href="#welcome">Я користувач — на сайт LUMI ${icon('arrow', 16)}</a>
       </section>
     </main>`;
   const form = root.querySelector('#admin-login');
@@ -745,6 +749,71 @@ function renderAdminLogin(root) {
       err.textContent = errorText(e2);
     } finally {
       btn.disabled = false;
+    }
+  });
+}
+
+// ---------- мій акаунт адміністратора ----------
+function showAccount(panel, admin) {
+  panel.innerHTML = `
+    <div class="cards two">
+      <form class="form-grid" id="acc-profile" novalidate>
+        <h3 class="sub-title">Профіль</h3>
+        <div class="field"><label for="acc-name">Ім’я</label><input class="input" id="acc-name" value="${esc(admin.username || '')}" maxlength="50" /></div>
+        <div class="field"><label for="acc-email">Email</label><input class="input" id="acc-email" type="email" value="${esc(admin.email || '')}" /></div>
+        <p class="muted small">Роль: <span class="badge">Адміністратор</span>. Роль видає команда LUMI скриптом create_admin.py, зареєструватися адміном неможливо.</p>
+        <p class="field-error" id="acc-error" role="alert"></p>
+        <div class="form-actions"><button class="btn btn-primary" type="submit">Зберегти</button></div>
+      </form>
+      <form class="form-grid" id="acc-pass" novalidate>
+        <h3 class="sub-title">Пароль</h3>
+        <div class="field"><label for="acc-cur">Поточний пароль</label><input class="input" id="acc-cur" type="password" autocomplete="current-password" /></div>
+        <div class="field"><label for="acc-new">Новий пароль</label><input class="input" id="acc-new" type="password" autocomplete="new-password" /></div>
+        <div class="field"><label for="acc-rep">Повтори новий пароль</label><input class="input" id="acc-rep" type="password" autocomplete="new-password" /></div>
+        <p class="field-error" id="pass-error" role="alert"></p>
+        <div class="form-actions"><button class="btn btn-primary" type="submit">Змінити пароль</button></div>
+      </form>
+    </div>`;
+
+  panel.querySelector('#acc-profile').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = panel.querySelector('#acc-error');
+    err.textContent = '';
+    const username = panel.querySelector('#acc-name').value.trim();
+    const email = panel.querySelector('#acc-email').value.trim().toLowerCase();
+    if (!username || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      err.textContent = 'Введи ім’я і коректний email';
+      return;
+    }
+    try {
+      await updateProfile(admin.id, { username, email });
+      saveSession({ ...admin, username, email });
+      toast('Профіль оновлено');
+    } catch (e2) {
+      err.textContent = errorText(e2);
+    }
+  });
+
+  panel.querySelector('#acc-pass').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = panel.querySelector('#pass-error');
+    err.textContent = '';
+    const cur = panel.querySelector('#acc-cur').value;
+    const next = panel.querySelector('#acc-new').value;
+    if (next.length < 6) {
+      err.textContent = 'Новий пароль — мінімум 6 символів';
+      return;
+    }
+    if (next !== panel.querySelector('#acc-rep').value) {
+      err.textContent = 'Паролі не збігаються';
+      return;
+    }
+    try {
+      await updatePassword(admin.id, { current_password: cur, new_password: next });
+      e.target.reset();
+      toast('Пароль змінено');
+    } catch (e2) {
+      err.textContent = errorText(e2);
     }
   });
 }

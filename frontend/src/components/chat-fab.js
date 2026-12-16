@@ -10,7 +10,8 @@ const SPARK =
 
 export function mountChatFab(route) {
   document.querySelector('.chat-fab')?.remove();
-  if (!getSession()?.id || HIDDEN_ON.includes(route)) return;
+  const s = getSession();
+  if (!s?.id || s.role === 'admin' || HIDDEN_ON.includes(route)) return; // адміну чат не потрібен
   const a = document.createElement('a');
   a.className = 'chat-fab';
   a.href = '#chat';

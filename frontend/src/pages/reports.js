@@ -1,11 +1,13 @@
 // Звіти / Reports (#255 — макет, #256 — адаптивність).
-// Статистика за обраний місяць (FR-35) і місячний звіт у PDF (FR-36): звіт відкривається
-// в новій вкладці (#report-print?month=2026-12) і зберігається як PDF через діалог друку браузера.
+// Статистика за обраний місяць (FR-35) і місячний звіт у PDF (FR-36): PDF формує бекенд
+// (GET /reports/pdf?month=, #262) — «Відкрити» показує його в новій вкладці, «Завантажити» зберігає файл.
+// Якщо на сервері ще немає /reports/pdf — запасний варіант: друкована сторінка #report-print і «Зберегти як PDF».
 // Бекенд Даші: GET /reports/summary?user_id=&month=РРРР-ММ (#259) →
 //   { routine: { morning_percent, evening_percent, total_percent, habits[], counted_days, from, to },
 //     active_days, best_streak, skin_assessments[] }
 import { getSession } from '../api/auth.js';
-import { getMonthlySummary } from '../api/pages.js';
+import { API_URL } from '../api/client.js';
+import { getMonthlySummary, reportPdfUrl } from '../api/pages.js';
 import { appShell, bindAppShell, guestGate } from '../components/app-nav.js';
 import { icon, esc, pageHead, emptyState, skeletonRows, errorText, hashParams, apiMissing, formatDate } from '../components/ui.js';
 import '../styles/progress.css';
@@ -58,6 +60,16 @@ function statsBlock(sum) {
     }`;
 }
 
+// Чи є на сервері GET /reports/pdf — дивимось у схему API (/openapi.json), один раз за сесію
+let pdfCheck;
+function hasPdfEndpoint() {
+  pdfCheck ??= fetch(`${API_URL}/openapi.json`)
+    .then((r) => r.json())
+    .then((spec) => Boolean(spec.paths?.['/reports/pdf']))
+    .catch(() => true);
+  return pdfCheck;
+}
+
 export function renderReports(root) {
   const user = getSession();
   if (!user?.id) {
@@ -77,18 +89,36 @@ export function renderReports(root) {
         </div>
         <div id="report">${skeletonRows(4)}</div>
         <div class="form-actions">
-          <a class="btn btn-primary" id="pdf" target="_blank" rel="noopener">${icon('download', 18)} Відкрити PDF-звіт</a>
+          <a class="btn btn-primary" id="pdf" target="_blank" rel="noopener">${icon('file', 18)} Відкрити PDF-звіт</a>
+          <a class="btn btn-ghost" id="pdf-download">${icon('download', 18)} Завантажити PDF</a>
         </div>
-        <p class="hint">Звіт відкриється в новій вкладці — обери «Зберегти як PDF» у вікні друку.</p>
+        <p class="hint" id="pdf-hint">Звіт відкриється в новій вкладці.</p>
       </section>
     </main>`,
   );
   bindAppShell(root);
 
+  // PDF з бекенду; якщо ендпоінта ще немає (404) — друкована сторінка
+  let backendPdf = true;
+  const paintPdfLinks = () => {
+    const open = root.querySelector('#pdf');
+    const dl = root.querySelector('#pdf-download');
+    open.href = backendPdf ? reportPdfUrl(user.id, month) : `#report-print?month=${month}`;
+    dl.href = reportPdfUrl(user.id, month, true);
+    dl.hidden = !backendPdf;
+    root.querySelector('#pdf-hint').textContent = backendPdf
+      ? 'PDF відкриється в новій вкладці або збережеться у «Завантаження».'
+      : 'Звіт відкриється в новій вкладці — обери «Зберегти як PDF» у вікні друку.';
+  };
+  hasPdfEndpoint().then((ok) => {
+    backendPdf = ok;
+    paintPdfLinks();
+  });
+
   const load = async () => {
     root.querySelector('#month-title').textContent = monthName(month);
     root.querySelector('[data-shift="1"]').disabled = month >= thisMonth();
-    root.querySelector('#pdf').href = `#report-print?month=${month}`;
+    paintPdfLinks();
     const box = root.querySelector('#report');
     box.innerHTML = skeletonRows(4);
     try {

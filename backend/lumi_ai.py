@@ -112,6 +112,51 @@ def _shop_url(product: dict) -> str:
     title = f"{product.get('brand') or ''} {product['name']}".strip()
     return "https://www.google.com/search?q=" + quote_plus(f"{title} купити")
 
+_SKIN_UA = {"dry": "суха", "oily": "жирна", "combination": "комбінована", "normal": "нормальна"}
+_CONCERN_TIPS = {
+    "acne": "висипання — засоби з BHA (саліциловою кислотою) 2–3 рази на тиждень і некомедогенне зволоження",
+    "pores": "розширені пори — ніацинамід і м'яке очищення двічі на день",
+    "pigmentation": "пігментація — вітамін C вранці і SPF 50 щодня",
+    "wrinkles": "перші зморшки — ретиноїди ввечері, починаючи з 2 разів на тиждень",
+    "dryness": "сухість — кераміди, гіалуронова кислота і щільніший крем на ніч",
+    "redness": "почервоніння — заспокійливі компоненти (центела, пантенол) без спирту й ароматизаторів",
+}
+
+
+def _offline_analysis(profile: dict) -> str:
+    """Аналіз за правилами з профілю шкіри — коли LUMI AI не відповідає (немає ключа чи інтернету)."""
+    skin = _SKIN_UA.get(profile.get("skin_type"), "нормальна")
+    parts = [f"Твій тип шкіри — {skin}."]
+    if profile.get("sensitivity") == "high":
+        parts.append("Шкіра чутлива, тож нові засоби вводь по одному і спершу тестуй на невеликій ділянці.")
+    tips = [_CONCERN_TIPS[c] for c in profile.get("concerns", []) if c in _CONCERN_TIPS]
+    if tips:
+        parts.append("Головні задачі: " + "; ".join(tips[:2]) + ".")
+    if profile.get("sun_exposure") in ("1h_3h", "gt_3h"):
+        parts.append("Ти багато часу на сонці — SPF онови кожні 2–3 години.")
+    parts.append("Основа догляду: м'яке очищення, зволоження і SPF щодня.")
+    return " ".join(parts)[:600]
+
+
+_ADVICE_BY_CONCERN = {
+    "acne": ("Не чіпай висипання", "Не видавлюй запалення — так лишаються сліди. Точково нанеси засіб із саліциловою кислотою ввечері."),
+    "pores": ("Пори і ніацинамід", "Ніацинамід 5–10 % вранці вирівнює тон і візуально звужує пори. Не забудь SPF зверху."),
+    "pigmentation": ("SPF проти плям", "Пігментація темнішає від сонця навіть узимку: SPF 50 щодня і вітамін C вранці."),
+    "wrinkles": ("Ретиноїди поступово", "Почни ретиноїд 2 рази на тиждень ввечері і додавай частоту, коли шкіра звикне."),
+    "dryness": ("Зволож вологу шкіру", "Наноси крем на ще трохи вологу шкіру після вмивання — так він краще утримує воду."),
+    "redness": ("Без спирту й ароматизаторів", "Для почервоніння обирай засоби з центелою чи пантенолом і вмивайся прохолодною водою."),
+}
+
+
+def _offline_advice(profile: dict, today: str) -> dict:
+    """Порада дня за правилами: щодня інша, з урахуванням проблем шкіри з профілю."""
+    pool = [_ADVICE_BY_CONCERN[c] for c in profile.get("concerns", []) if c in _ADVICE_BY_CONCERN]
+    skin = _SKIN_UA.get(profile.get("skin_type"), "нормальна")
+    pool.append(("SPF щодня", f"Для шкіри типу «{skin}» SPF — головний крок дня. Наноси його останнім вранці."))
+    title, text = pool[date.fromisoformat(today).toordinal() % len(pool)]
+    return {"title": title, "text": text}
+
+
 def _offline_share(profile: dict, candidates: list[dict]) -> dict:
     """Запасний варіант без LUMI AI (немає ключа / інтернету): аналіз за правилами."""
     top = [{
@@ -124,8 +169,7 @@ def _offline_share(profile: dict, candidates: list[dict]) -> dict:
         "message": "Профіль передано в LUMI AI (офлайн-режим)",
         "shared_fields": sorted(profile.keys()),
         "skin_type": profile["skin_type"],
-        "analysis": f"Твій тип шкіри: {profile['skin_type']}. Базовий догляд: м'яке очищення, "
-                    "зволоження і SPF щодня. Детальний аналіз LUMI AI зараз недоступний.",
+        "analysis": _offline_analysis(profile),
         "top_products": top,
         "mode": "offline",
     }
@@ -246,16 +290,22 @@ def daily_advice(user_id: int | None = None):
     if cached:
         return {"date": today, "title": cached["title"], "text": cached["text"], "cached": True}
 
-    result = ask_lumi_ai(user_id, "daily_advice", {
-        "profile": profile,
-        "routine": _user_routine(user_id),
-        "time_of_day": _time_of_day(),
-        "date": today,
-    })
+    try:
+        result = ask_lumi_ai(user_id, "daily_advice", {
+            "profile": profile,
+            "routine": _user_routine(user_id),
+            "time_of_day": _time_of_day(),
+            "date": today,
+        })
+    except HTTPException as e:
+        if e.status_code != 503:
+            raise
+        # LUMI AI недоступний (немає ключа / інтернету) — порада за правилами з профілю, без кешу
+        return {"date": today, **_offline_advice(profile, today), "cached": False, "mode": "offline"}
     title = str(result.get("title", "")).strip()[:60]
     text = str(result.get("text", "")).strip()[:300]
     if not title or not text:
-        raise HTTPException(status_code=503, detail="LUMI AI тимчасово недоступний")
+        return {"date": today, **_offline_advice(profile, today), "cached": False, "mode": "offline"}
 
     conn = get_connection()
     try:
