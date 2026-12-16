@@ -1,6 +1,9 @@
 // Адмін-панель (#287 — макет, #288 — адаптивність). Доступ лише з роллю admin (FR-47, #130).
 // Вхід адміністратора (#290): #admin без сесії показує окрему форму входу; акаунт без ролі admin не пускає.
-// Вкладки:
+// Окремий «кабінет адміністратора»: власне бічне меню (на телефоні — меню-стрічка зверху),
+// розділи відкриваються за адресою #admin?tab=… (працює «Назад» у браузері).
+// Розділи:
+// - Огляд: ключові цифри, останні події аудиту, нові пости і відгуки
 // - Користувачі (#130): пошук, блокування/розблокування і видалення (FR-50, #300)
 // - Журнал аудиту з фільтрами (#131)
 // - Продукти: пошук, додавання, редагування, видалення (FR-48, #294)
@@ -26,16 +29,17 @@ import {
 } from '../api/pages.js';
 import { fileUrl } from '../api/client.js';
 import { appShell, bindAppShell } from '../components/app-nav.js';
-import { icon, esc, pageHead, emptyState, skeletonRows, errorText, formatDate, apiMissing, toast, confirmDialog, fieldErrors } from '../components/ui.js';
+import { icon, esc, emptyState, skeletonRows, errorText, formatDate, apiMissing, toast, confirmDialog, fieldErrors, hashParams } from '../components/ui.js';
 import '../styles/community.css';
 
-const TABS = [
-  ['users', 'users', 'Користувачі'],
-  ['audit', 'file', 'Журнал аудиту'],
-  ['products', 'drop', 'Продукти'],
-  ['ratings', 'star', 'Оцінки'],
-  ['posts', 'image', 'Модерація'],
-  ['support', 'mail', 'Підтримка'],
+const SECTIONS = [
+  ['overview', 'chart', 'Огляд', 'Ключові цифри й останні події'],
+  ['users', 'users', 'Користувачі', 'Пошук, блокування, видалення'],
+  ['products', 'drop', 'Продукти', 'Каталог засобів'],
+  ['posts', 'image', 'Модерація', 'Пости спільноти'],
+  ['ratings', 'star', 'Оцінки', 'Відгуки про LUMI'],
+  ['audit', 'file', 'Журнал аудиту', 'Хто, що і коли зробив'],
+  ['support', 'mail', 'Налаштування', 'Email підтримки'],
 ];
 
 const ACTIONS = {
@@ -62,6 +66,7 @@ const FILTERABLE = ['register', 'login', 'consent_granted', 'consent_revoked', '
 const RESULTS = { success: ['ok', 'Успіх'], denied: ['bad', 'Відмовлено'], error: ['bad', 'Помилка'], invalid: ['bad', 'Невалідно'] };
 
 const SHOW = {
+  overview: showOverview,
   users: showUsers,
   audit: showAudit,
   products: showProducts,
@@ -96,29 +101,120 @@ export function renderAdmin(root) {
     return;
   }
 
-  root.innerHTML = appShell(
-    'admin',
-    `<main class="app-page page-x admin-page">
-      ${pageHead({ title: 'Адмін-панель', sub: 'Керування LUMI. Кожен перегляд журналу теж записується в аудит.', back: '' })}
-      <nav class="tabs scroll-tabs" role="tablist" aria-label="Розділи адмін-панелі">
-        ${TABS.map(([id, ic, label], i) => `<button class="tab${i ? '' : ' on'}" type="button" role="tab" aria-selected="${!i}" data-tab="${id}">${icon(ic, 16)} ${label}</button>`).join('')}
-      </nav>
-      <section class="glass card" id="panel" aria-live="polite">${skeletonRows(5)}</section>
-    </main>`,
+  const tab = SHOW[hashParams().tab] ? hashParams().tab : 'overview';
+  const [, , title, sub] = SECTIONS.find((x) => x[0] === tab);
+  root.innerHTML = adminShell(
+    tab,
+    user,
+    `<header class="admin-head">
+      <div>
+        <p class="eyebrow">Адмін-панель LUMI</p>
+        <h1 class="display admin-title">${title}</h1>
+        <p class="muted small">${sub}</p>
+      </div>
+    </header>
+    <section class="glass card admin-panel" id="panel" aria-live="polite">${skeletonRows(5)}</section>`,
   );
-  bindAppShell(root);
+  root.querySelectorAll('[data-admin-logout]').forEach((b) =>
+    b.addEventListener('click', () => {
+      clearSession();
+      location.hash = 'admin';
+    }),
+  );
+  SHOW[tab](root.querySelector('#panel'), user);
+}
 
-  const panel = root.querySelector('#panel');
-  const tabs = root.querySelectorAll('[data-tab]');
-  const open = (id) => {
-    tabs.forEach((t) => {
-      t.classList.toggle('on', t.dataset.tab === id);
-      t.setAttribute('aria-selected', String(t.dataset.tab === id));
-    });
-    SHOW[id](panel, user);
-  };
-  tabs.forEach((t) => t.addEventListener('click', () => open(t.dataset.tab)));
-  open('users');
+// Оболонка адмінки: своє меню замість меню застосунку
+function adminShell(active, user, content) {
+  const links = SECTIONS.map(
+    ([id, ic, label]) =>
+      `<a class="adm-link${id === active ? ' on' : ''}" href="#admin?tab=${id}"${id === active ? ' aria-current="page"' : ''}>${icon(ic, 18)}<span>${label}</span></a>`,
+  ).join('');
+  const name = user.username || user.email || 'Адміністратор';
+  return `
+    <div class="admin-shell">
+      <aside class="adm-side glass" aria-label="Меню адмін-панелі">
+        <a class="adm-brand" href="#admin?tab=overview"><img src="/logo.svg" width="32" height="32" alt="" /><b>LUMI</b><span>admin</span></a>
+        <nav class="adm-links">${links}</nav>
+        <div class="adm-user">
+          <span class="avatar" aria-hidden="true">${esc(name.charAt(0).toUpperCase())}</span>
+          <span class="grow"><b>${esc(name)}</b><span class="muted small">Адміністратор</span></span>
+        </div>
+        <div class="adm-foot">
+          <a class="btn btn-ghost btn-sm" href="#home">${icon('arrowLeft', 16)} На сайт</a>
+          <button class="btn btn-ghost btn-sm" type="button" data-admin-logout>${icon('logout', 16)} Вийти</button>
+        </div>
+      </aside>
+      <div class="adm-topbar glass">
+        <a class="adm-brand" href="#admin?tab=overview"><img src="/logo.svg" width="28" height="28" alt="" /><b>LUMI</b><span>admin</span></a>
+        <a class="btn btn-ghost btn-sm" href="#home">На сайт</a>
+        <button class="btn btn-ghost btn-sm icon-only" type="button" data-admin-logout aria-label="Вийти">${icon('logout', 16)}</button>
+      </div>
+      <nav class="adm-chips" aria-label="Розділи адмін-панелі">${links}</nav>
+      <main class="adm-main page-x">${content}</main>
+    </div>`;
+}
+
+// ---------- огляд ----------
+async function showOverview(panel, admin) {
+  panel.classList.add('overview');
+  panel.innerHTML = `
+    <div class="kpis" id="kpis">${skeletonRows(2)}</div>
+    <div class="cards two">
+      <section class="ov-block"><div class="card-head"><h2>Останні події</h2><a class="link-arrow" href="#admin?tab=audit">Журнал ${icon('arrow', 14)}</a></div><div id="ov-audit">${skeletonRows(4)}</div></section>
+      <section class="ov-block"><div class="card-head"><h2>Нові пости</h2><a class="link-arrow" href="#admin?tab=posts">Модерація ${icon('arrow', 14)}</a></div><div id="ov-posts">${skeletonRows(3)}</div></section>
+    </div>
+    <section class="ov-block"><div class="card-head"><h2>Останні відгуки</h2><a class="link-arrow" href="#admin?tab=ratings">Усі оцінки ${icon('arrow', 14)}</a></div><div id="ov-reviews">${skeletonRows(2)}</div></section>`;
+
+  const [usersR, ratingsR, auditR, postsR] = await Promise.allSettled([
+    adminUsers(admin.id),
+    adminRatingStats(admin.id),
+    adminAudit(admin.id, { limit: 200 }), // один запит: кожен перегляд журналу теж пишеться в аудит
+    getFeed(1, 6),
+  ]);
+  const shortDate = (v) =>
+    v ? new Date(v.replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(v) ? '' : 'Z')).toLocaleString('uk-UA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  const recent = auditR.value?.items?.slice(0, 8) || [];
+  const denied = auditR.value ? auditR.value.items.filter((r) => r.result === 'denied').length : null;
+  const users = usersR.value || [];
+  const blocked = users.filter((u) => u.is_blocked).length;
+  const weekAgo = Date.now() - 7 * 864e5;
+  const newUsers = users.filter((u) => u.created_at && new Date(u.created_at.replace(' ', 'T')) > weekAgo).length;
+  const kpi = (ic, value, label, href, tone = '') => `
+    <a class="kpi glass ${tone}" href="${href}">
+      <span class="card-ic">${icon(ic)}</span>
+      <b>${value}</b>
+      <span class="muted small">${label}</span>
+    </a>`;
+  panel.querySelector('#kpis').innerHTML = [
+    kpi('users', usersR.value ? users.length : '—', `користувачів · +${newUsers} за тиждень`, '#admin?tab=users'),
+    kpi('lock', usersR.value ? blocked : '—', 'заблоковано', '#admin?tab=users'),
+    kpi('star', ratingsR.value?.count ? `${ratingsR.value.average.toFixed(1)} ★` : '—', `середня оцінка · ${ratingsR.value?.count ?? 0} відгуків`, '#admin?tab=ratings'),
+    kpi('shield', denied ?? '—', 'відмов у доступі (останні 200 подій)', '#admin?tab=audit', denied ? 'warn' : ''),
+  ].join('');
+
+  panel.querySelector('#ov-audit').innerHTML = recent.length
+    ? `<ul class="ov-list">${recent
+        .map((r) => {
+          const [tone, label] = RESULTS[r.result] || ['muted', r.result];
+          return `<li><span class="badge ${tone}">${esc(label)}</span><span class="grow small"><b>${esc(ACTIONS[r.action] || r.action)}</b> · id ${r.actor_id ?? '—'}</span><span class="muted small nowrap">${shortDate(r.created_at)}</span></li>`;
+        })
+        .join('')}</ul>`
+    : `<p class="muted small">${auditR.reason ? errorText(auditR.reason) : 'Подій ще немає.'}</p>`;
+
+  const posts = postsR.value?.posts || [];
+  panel.querySelector('#ov-posts').innerHTML = posts.length
+    ? `<div class="ov-posts">${posts
+        .map((p) => `<a href="#admin?tab=posts" title="${esc(p.author?.name || '')}: ${esc(p.description || '')}"><img src="${esc(fileUrl(p.image_url))}" alt="" loading="lazy" /></a>`)
+        .join('')}</div>`
+    : '<p class="muted small">Постів ще немає.</p>';
+
+  const reviews = (ratingsR.value?.reviews || []).slice(0, 3);
+  panel.querySelector('#ov-reviews').innerHTML = reviews.length
+    ? `<ul class="ov-list">${reviews
+        .map((r) => `<li>${stars(r.stars)}<span class="grow small"><b>${esc(r.username)}</b> ${esc(r.review || '')}</span><span class="muted small nowrap">${shortDate(r.updated_at)}</span></li>`)
+        .join('')}</ul>`
+    : '<p class="muted small">Відгуків ще немає.</p>';
 }
 
 async function showUsers(panel, admin) {
@@ -126,25 +222,35 @@ async function showUsers(panel, admin) {
   try {
     const users = await adminUsers(admin.id);
     const admins = users.filter((u) => u.role === 'admin').length;
+    const hasBlockedField = users.some((u) => 'is_blocked' in u);
     panel.innerHTML = `
       <div class="card-head">
         <h2>Користувачі</h2>
         <span class="badge">${users.length} усього</span>
         <span class="badge muted">${admins} адмін.</span>
       </div>
-      <label class="search-box">${icon('search', 18)}<input class="input" id="filter" type="search" placeholder="Пошук за ім’ям або email" aria-label="Пошук користувачів" /></label>
+      <div class="users-tools">
+        <label class="search-box">${icon('search', 18)}<input class="input" id="filter" type="search" placeholder="Пошук за ім’ям або email" aria-label="Пошук користувачів" /></label>
+        <div class="segmented" role="group" aria-label="Фільтр">
+          <button type="button" class="on" data-show="all">Усі</button>
+          <button type="button" data-show="user">Користувачі</button>
+          <button type="button" data-show="admin">Адміни</button>
+          ${hasBlockedField ? '<button type="button" data-show="blocked">Заблоковані</button>' : ''}
+        </div>
+      </div>
       <div class="table-wrap">
         <table class="table stack">
-          <thead><tr><th>ID</th><th>Ім’я</th><th>Email</th><th>Роль</th><th>Зареєстровано</th><th><span class="sr-only">Дії</span></th></tr></thead>
+          <thead><tr><th>ID</th><th>Ім’я</th><th>Email</th><th>Роль</th>${hasBlockedField ? '<th>Статус</th>' : ''}<th>Зареєстровано</th><th><span class="sr-only">Дії</span></th></tr></thead>
           <tbody>
             ${users
               .map(
                 (u) => `
-              <tr class="${u.is_blocked ? 'row-blocked' : ''}" data-search="${esc(`${u.username} ${u.email}`.toLowerCase())}">
+              <tr class="${u.is_blocked ? 'row-blocked' : ''}" data-role="${u.role}" data-blocked="${u.is_blocked ? 1 : 0}" data-search="${esc(`${u.username} ${u.email}`.toLowerCase())}">
                 <td data-label="ID">${u.id}</td>
                 <td data-label="Ім’я"><b>${esc(u.username)}</b></td>
                 <td data-label="Email">${esc(u.email)}</td>
                 <td data-label="Роль"><span class="badge ${u.role === 'admin' ? '' : 'muted'}">${u.role === 'admin' ? 'Адмін' : 'Користувач'}</span></td>
+                ${hasBlockedField ? `<td data-label="Статус" class="status-cell"><span class="badge ${u.is_blocked ? 'bad' : 'ok'}">${u.is_blocked ? 'Заблокований' : 'Активний'}</span></td>` : ''}
                 <td data-label="Зареєстровано">${formatDate(u.created_at)}</td>
                 <td class="row-actions" data-label="Дії">${
                   u.role === 'admin'
@@ -158,10 +264,23 @@ async function showUsers(panel, admin) {
           </tbody>
         </table>
       </div>`;
-    panel.querySelector('#filter').addEventListener('input', (e) => {
-      const v = e.target.value.trim().toLowerCase();
-      panel.querySelectorAll('tbody tr').forEach((tr) => (tr.hidden = v && !tr.dataset.search.includes(v)));
-    });
+    let show = 'all';
+    const applyFilter = () => {
+      const v = panel.querySelector('#filter').value.trim().toLowerCase();
+      panel.querySelectorAll('tbody tr').forEach((tr) => {
+        const byText = !v || tr.dataset.search.includes(v);
+        const byKind = show === 'all' || (show === 'blocked' ? tr.dataset.blocked === '1' : tr.dataset.role === show);
+        tr.hidden = !(byText && byKind);
+      });
+    };
+    panel.querySelector('#filter').addEventListener('input', applyFilter);
+    panel.querySelectorAll('[data-show]').forEach((b) =>
+      b.addEventListener('click', () => {
+        show = b.dataset.show;
+        panel.querySelectorAll('[data-show]').forEach((x) => x.classList.toggle('on', x === b));
+        applyFilter();
+      }),
+    );
     panel.querySelector('tbody').addEventListener('click', async (e) => {
       const block = e.target.closest('[data-block]');
       const del = e.target.closest('[data-delete-user]');
@@ -174,7 +293,14 @@ async function showUsers(panel, admin) {
           const r = await adminBlockUser(admin.id, block.dataset.block, willBlock);
           block.dataset.blocked = r.is_blocked ? '1' : '0';
           block.textContent = r.is_blocked ? 'Розблокувати' : 'Заблокувати';
-          block.closest('tr').classList.toggle('row-blocked', r.is_blocked);
+          const tr = block.closest('tr');
+          tr.classList.toggle('row-blocked', r.is_blocked);
+          tr.dataset.blocked = r.is_blocked ? '1' : '0';
+          const st = tr.querySelector('.status-cell .badge');
+          if (st) {
+            st.className = `badge ${r.is_blocked ? 'bad' : 'ok'}`;
+            st.textContent = r.is_blocked ? 'Заблокований' : 'Активний';
+          }
           toast(r.is_blocked ? `${name} заблоковано` : `${name} розблоковано`);
         } catch (err) {
           toast(errorText(err), 'bad');
@@ -331,7 +457,7 @@ const PRODUCT_FIELDS = [
 
 function productForm(p = {}) {
   return `
-    <form class="form-grid two product-form" id="product-form" novalidate>
+    <form class="form-grid product-form" id="product-form" novalidate>
       ${PRODUCT_FIELDS.map(
         ([k, label, type, req]) => `
         <div class="field${type === 'textarea' ? ' span-all' : ''}">
@@ -371,8 +497,14 @@ async function showProducts(panel, admin) {
   panel.innerHTML = `
     <div class="card-head"><h2>Каталог продуктів</h2><button class="btn btn-primary btn-sm" type="button" id="new-product">${icon('plus', 16)} Додати</button></div>
     <label class="search-box">${icon('search', 18)}<input class="input" id="p-search" type="search" placeholder="Знайди продукт за назвою або брендом (від 2 символів)" aria-label="Пошук продуктів" /></label>
-    <div id="p-body">${emptyState({ ic: 'drop', title: 'Знайди продукт для редагування', text: 'Або додай новий кнопкою «Додати».' })}</div>`;
+    <div class="prod-layout">
+      <div id="p-body">${emptyState({ ic: 'search', title: 'Знайди продукт', text: 'Введи назву або бренд — від 2 символів.' })}</div>
+      <div class="prod-editor glass" id="p-edit">${emptyState({ ic: 'drop', title: 'Обери продукт зі списку', text: 'Або натисни «Додати», щоб створити новий.' })}</div>
+    </div>`;
   const body = panel.querySelector('#p-body');
+  const editor = panel.querySelector('#p-edit');
+  const resetEditor = () =>
+    (editor.innerHTML = emptyState({ ic: 'drop', title: 'Обери продукт зі списку', text: 'Або натисни «Додати», щоб створити новий.' }));
   const input = panel.querySelector('#p-search');
   let timer;
 
@@ -403,10 +535,11 @@ async function showProducts(panel, admin) {
   });
 
   const openForm = (p = {}) => {
-    body.innerHTML = `<h3 class="sub-title">${p.id ? `Редагування: ${esc(p.name)}` : 'Новий продукт'}</h3>${productForm(p)}`;
-    const form = body.querySelector('#product-form');
-    form.elements.name.focus();
-    form.querySelector('#pf-cancel').addEventListener('click', () => (input.value.trim().length >= 2 ? list() : showProducts(panel, admin)));
+    editor.innerHTML = `<h3 class="sub-title">${p.id ? `Редагування: ${esc(p.name)}` : 'Новий продукт'}</h3>${p.id ? `<p class="muted small">id ${p.id} · <a href="#scan?id=${p.id}" target="_blank" rel="noopener">відкрити на сайті ↗</a></p>` : ''}${productForm(p)}`;
+    const form = editor.querySelector('#product-form');
+    if (window.innerWidth < 1000) editor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    form.elements.name.focus({ preventScroll: true });
+    form.querySelector('#pf-cancel').addEventListener('click', resetEditor);
     form.querySelector('#pf-delete')?.addEventListener('click', async () => {
       const ok = await confirmDialog({
         title: `Видалити «${p.name}»?`,
@@ -418,7 +551,8 @@ async function showProducts(panel, admin) {
       try {
         await adminDeleteProduct(admin.id, p.id);
         toast('Продукт видалено');
-        input.value.trim().length >= 2 ? list() : showProducts(panel, admin);
+        resetEditor();
+        if (input.value.trim().length >= 2) list();
       } catch (err) {
         toast(errorText(err), 'bad');
       }
@@ -440,6 +574,7 @@ async function showProducts(panel, admin) {
           : await adminCreateProduct(admin.id, readProductForm(form, true));
         toast(r.message || 'Збережено');
         openForm(r.product);
+        if (input.value.trim().length >= 2) list();
       } catch (err) {
         const errs = fieldErrors(err);
         Object.entries(errs).forEach(([k, msg]) => {
@@ -457,11 +592,12 @@ async function showProducts(panel, admin) {
   body.addEventListener('click', async (e) => {
     const row = e.target.closest('[data-edit]');
     if (!row) return;
-    body.innerHTML = skeletonRows(4);
+    body.querySelectorAll('[data-edit]').forEach((x) => x.classList.toggle('on', x === row));
+    editor.innerHTML = skeletonRows(4);
     try {
       openForm(await getProduct(row.dataset.edit));
     } catch (err) {
-      body.innerHTML = emptyState({ ic: 'warn', title: 'Не вдалося відкрити', text: errorText(err) });
+      editor.innerHTML = emptyState({ ic: 'warn', title: 'Не вдалося відкрити', text: errorText(err) });
     }
   });
 }
