@@ -43,40 +43,76 @@ class FavouriteAdd(BaseModel):
     product_id: int
 
 
-TAG_REASONS = {
-    "Irritating": "може подразнювати чутливу шкіру",
-    "Rosacea": "може загострити розацеа",
-    "Eczema": "може загострити екзему",
-    "Drying": "може пересушувати шкіру",
-    "Acne Trigger": "може провокувати висипання",
-    "May Worsen Oily Skin": "може посилити жирний блиск",
+# Позначки в CSV зібрані з усіх інгредієнтів (≈ половина бази має «Drying» чи «Irritating»),
+# тому самі по собі вони не причина. Засіб позначається «може не підійти», лише коли позначку
+# підтверджує конкретний інгредієнт зі складу, і в причині називаємо саме його.
+IRRITANTS = {  # для середньої і високої чутливості
+    "alcohol denat": "спирт", "sd alcohol": "спирт", "parfum": "ароматизатор",
+    "fragrance": "ароматизатор", "menthol": "ментол", "sodium lauryl sulfate": "SLS",
+    "glycolic acid": "гліколева кислота", "lactic acid": "молочна кислота",
+    "mandelic acid": "мигдальна кислота", "salicylic acid": "саліцилова кислота",
+    "retinol": "ретинол", "retinal": "ретиналь", "benzoyl peroxide": "бензоїл пероксид",
+}
+IRRITANTS_HIGH = {  # лише для високої чутливості
+    "limonene": "лімонен (ефірні олії)", "linalool": "ліналоол (ефірні олії)",
+    "eucalyptus": "евкаліпт", "peppermint": "м'ята", "citrus": "цитрусові олії",
+}
+DRYING = {
+    "alcohol denat": "спирт", "sd alcohol": "спирт", "sodium lauryl sulfate": "SLS",
+    "sodium laureth sulfate": "SLES", "salicylic acid": "саліцилова кислота",
+    "benzoyl peroxide": "бензоїл пероксид", "kaolin": "каолін", "bentonite": "бентоніт",
+}
+HYDRATORS = ("ceramide", "hyaluron", "glycerin", "panthenol", "squalane", "urea",
+             "butyrospermum", "shea", "petrolatum", "cholesterol")
+COMEDOGENIC = {
+    "isopropyl myristate": "ізопропілміристат", "isopropyl palmitate": "ізопропілпальмітат",
+    "coconut oil": "кокосова олія", "cocos nucifera oil": "кокосова олія",
+    "lanolin": "ланолін", "algae extract": "екстракт водоростей",
+}
+HEAVY = {
+    "petrolatum": "вазелін", "mineral oil": "мінеральна олія", "paraffinum liquidum": "мінеральна олія",
+    "butyrospermum": "олія ши", "lanolin": "ланолін",
 }
 
 
-def safety_check(effects: str, profile) -> tuple[bool | None, list[str]]:
-    """Порівнює позначки засобу з CSV (Irritating, Acne Trigger …) з профілем шкіри.
+def _found(ingredients: str, table: dict) -> list[str]:
+    text = (ingredients or "").lower()
+    return list(dict.fromkeys(name for key, name in table.items() if key in text))
+
+
+def safety_check(effects: str, profile, ingredients: str = "") -> tuple[bool | None, list[str]]:
+    """Перевірка засобу під профіль шкіри за позначками CSV, підтвердженими складом.
     Повертає (is_safe, причини). None — тест ще не пройдено."""
     if profile is None:
         return None, []
     tags = {tag.strip() for tag in (effects or "").split(",")}
     concerns = set(profile.get("concerns") or [])
-    bad = set()
+    text = (ingredients or "").lower()
+    reasons = []
 
-    if profile.get("sensitivity") == "high":
-        bad |= tags & {"Irritating", "Rosacea", "Eczema"}
-    if profile.get("sensitivity") == "medium" and {"Irritating", "Drying"} <= tags:
-        bad |= {"Irritating", "Drying"}
+    if profile.get("sensitivity") in ("high", "medium") and tags & {"Irritating", "Rosacea", "Eczema"}:
+        table = {**IRRITANTS, **IRRITANTS_HIGH} if profile.get("sensitivity") == "high" else IRRITANTS
+        found = _found(text, table)
+        if found:
+            reasons.append(f"може подразнювати чутливу шкіру: {', '.join(found)}")
+    if profile.get("skin_type") == "dry" or "dryness" in concerns:
+        found = _found(text, DRYING)
+        hydrated = sum(h in text for h in HYDRATORS) >= 2
+        if found and not hydrated:
+            reasons.append(f"може пересушувати шкіру: {', '.join(found)}")
     if ("acne" in concerns or profile.get("breakouts") == "daily") and "Acne Trigger" in tags:
-        bad.add("Acne Trigger")
+        found = _found(text, COMEDOGENIC)
+        if found:
+            reasons.append(f"може провокувати висипання: {', '.join(found)}")
     if profile.get("skin_type") == "oily" and "May Worsen Oily Skin" in tags:
-        bad.add("May Worsen Oily Skin")
-    if (profile.get("skin_type") == "dry" or "dryness" in concerns) and "Drying" in tags:
-        bad.add("Drying")
-    return not bad, [TAG_REASONS[tag] for tag in TAG_REASONS if tag in bad]
+        found = _found(text, HEAVY)
+        if found:
+            reasons.append(f"може посилити жирний блиск: {', '.join(found)}")
+    return not reasons, reasons
 
 
-def is_safe_for_profile(effects: str, profile) -> bool | None:
-    return safety_check(effects, profile)[0]
+def is_safe_for_profile(effects: str, profile, ingredients: str = "") -> bool | None:
+    return safety_check(effects, profile, ingredients)[0]
 
 
 @router.post("", status_code=201)
@@ -108,7 +144,7 @@ def list_favourites(user_id: int):
         get_user_or_404(conn, user_id)
         rows = conn.execute(
             """
-            SELECT p.id, p.brand, p.name, p.image_url, p.effects
+            SELECT p.id, p.brand, p.name, p.image_url, p.effects, p.ingredients
             FROM favorite_products f JOIN products p ON p.id = f.product_id
             WHERE f.user_id = ?
             ORDER BY f.added_at DESC, f.id DESC
@@ -125,7 +161,7 @@ def list_favourites(user_id: int):
             "brand": row["brand"],
             "name": row["name"],
             "image_url": row["image_url"],
-            "is_safe": is_safe_for_profile(row["effects"], profile),
+            "is_safe": is_safe_for_profile(row["effects"], profile, row["ingredients"]),
         }
         for row in rows
     ]

@@ -61,7 +61,16 @@ export function navigate(name) {
   location.hash = name;
 }
 
+// Посилання без # (наприклад, localhost:5173/admin) → #admin, щоб не відкривалась стартова сторінка
+function normalizePath() {
+  const path = location.pathname.replace(/^\/+|\/+$/g, '');
+  if (!path) return;
+  const hash = location.hash || (ROUTES[path] ? `#${path}` : '');
+  history.replaceState(null, '', `/${hash}`);
+}
+
 export function startRouter(root) {
+  normalizePath();
   const render = () => {
     // #scan?id=5 → сторінка scan, параметри читає сама сторінка (hashParams у components/ui.js)
     const name = location.hash.slice(1).split('?')[0];

@@ -350,3 +350,14 @@ def test_routine_rebuild_on_favourites_change(client, user, monkeypatch):
     assert calls == [("build", uid)]
     client.delete(f"/favourites/5?user_id={uid}")
     assert calls[1:] == [("remove", uid, 5), ("build", uid)]  # спершу прибрати, потім перебудувати
+
+
+def test_safety_check_needs_ingredient_not_only_tag():
+    from favourites import safety_check
+    dry = {"skin_type": "dry", "sensitivity": "medium", "concerns": ["dryness"]}
+    # позначки «Drying, Irritating» є, але в складі лише зволожувальні компоненти — підходить
+    ok, reasons = safety_check("Drying,Irritating", dry, "Water,Glycerin,Ceramide NP,Sodium Hyaluronate")
+    assert ok is True and reasons == []
+    # спирт у складі — причина з назвою інгредієнта
+    ok, reasons = safety_check("Drying,Irritating", dry, "Water,Alcohol Denat.,Parfum")
+    assert ok is False and any("спирт" in r for r in reasons)
