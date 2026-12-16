@@ -40,8 +40,13 @@ def _get_client():
         api_key = os.getenv("GEMINI_API_KEY")
         if not api_key:
             raise AIUnavailable("GEMINI_API_KEY не задано")
-        _client = genai.Client(api_key=api_key,
-                               http_options=types.HttpOptions(timeout=TIMEOUT_MS))
+        # На безкоштовному PythonAnywhere інтернет доступний лише через їхній проксі
+        # (GEMINI_PROXY=http://proxy.server:3128 у .env). Локально змінна не потрібна.
+        proxy = os.getenv("GEMINI_PROXY") or os.getenv("HTTPS_PROXY") or os.getenv("https_proxy")
+        options = types.HttpOptions(timeout=TIMEOUT_MS)
+        if proxy:
+            options = types.HttpOptions(timeout=TIMEOUT_MS, client_args={"proxy": proxy})
+        _client = genai.Client(api_key=api_key, http_options=options)
     return _client
 
 
