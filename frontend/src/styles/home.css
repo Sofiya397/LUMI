@@ -307,3 +307,136 @@
     padding: 18px;
   }
 }
+
+/* ---------- нагадування (#91) і живі віджети (#97) ---------- */
+.reminder {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  border-radius: 22px;
+  margin-bottom: 16px;
+  animation: rise 0.45s ease both;
+}
+.reminder[hidden] {
+  display: none;
+}
+.reminder p {
+  flex: 1;
+  min-width: 0;
+  color: var(--plum);
+  font-weight: 700;
+}
+.reminder .btn {
+  flex-shrink: 0;
+}
+.reminder-warn {
+  border-color: var(--accent2);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--accent2) 22%, transparent), transparent 70%),
+    var(--glass);
+}
+.reminder-ok .widget-ic {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+@media (max-width: 480px) {
+  .reminder {
+    flex-wrap: wrap;
+  }
+  .reminder p {
+    flex-basis: calc(100% - 60px);
+  }
+  .reminder .btn {
+    margin-left: 56px;
+  }
+}
+.widget-live .link-arrow {
+  margin-top: auto;
+}
+.widget-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.w-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.w-row > div {
+  display: flex;
+  flex-direction: column;
+}
+.w-big {
+  font-family: var(--font-display);
+  font-size: 26px;
+  color: var(--plum);
+  line-height: 1.1;
+}
+.w-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+.w-list li {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--glass-strong);
+  border: 1px solid var(--line);
+  color: var(--plum);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.w-list a {
+  color: inherit;
+  text-decoration: none;
+}
+.w-list a:hover b {
+  color: var(--accent);
+}
+.w-warn {
+  color: var(--bad);
+}
+.mini-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 96px;
+}
+.mini-bars span {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+}
+.mini-bars i {
+  width: 100%;
+  max-width: 22px;
+  border-radius: 6px 6px 3px 3px;
+  background: linear-gradient(180deg, var(--accent2), var(--accent));
+}
+.mini-bars small {
+  font-size: 10px;
+  color: var(--sub);
+}
+.chat-preview {
+  color: var(--plum);
+  font-size: 14px;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.day-tip span {
+  display: block;
+}
