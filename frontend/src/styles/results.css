@@ -127,16 +127,6 @@
   background: var(--soft);
   color: var(--accent);
 }
-.soon {
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px dashed var(--accent2);
-  color: var(--accent);
-}
 
 /* місце під аналіз LUMI AI */
 .skeleton {
@@ -245,19 +235,6 @@
 .care-body b {
   color: var(--plum);
 }
-.product-slot {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  align-self: flex-start;
-  margin-top: 6px;
-  padding: 4px 10px;
-  border-radius: 10px;
-  border: 1px dashed var(--line);
-  color: var(--hint);
-  font-size: 12px;
-  font-weight: 700;
-}
 
 .results-actions {
   display: flex;
@@ -303,4 +280,68 @@
   .quiz-bar .back-link {
     font-size: 13px;
   }
+}
+
+/* аналіз від LUMI AI (#178) */
+.ai-text {
+  line-height: 1.6;
+  white-space: pre-line;
+}
+.ai-sub {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 18px;
+  color: var(--plum);
+  margin-top: 14px;
+}
+.top-products {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.top-products li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.top-name {
+  color: var(--plum);
+  font-weight: 800;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.top-name:hover {
+  color: var(--accent);
+}
+.top-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 4px;
+}
+.top-meta b {
+  color: var(--plum);
+}
+.top-meta a,
+#ai-body a {
+  color: var(--accent);
+  font-weight: 800;
+}
+.ai-note {
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--sub);
+}
+.soon {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px dashed var(--accent2);
+  color: var(--accent);
 }

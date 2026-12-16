@@ -94,3 +94,16 @@ export const adminDeleteProduct = (adminId, productId) =>
 // email підтримки (#303)
 export const adminSetSupportEmail = (adminId, email) =>
   request(`/admin/settings/support-email${q({ user_id: adminId })}`, { method: 'PUT', body: { email } });
+
+// Аналіз результатів тесту і топ-3 засоби від LUMI AI (#178)
+export const shareProfile = (userId) => request(`/ai/share-profile${q({ user_id: userId })}`, { method: 'POST' });
+
+// ---------- LUMI AI: чат (#187, FR-37), порівняння (#205, FR-26), рекомендації (#182, FR-28) ----------
+// POST /ai/chat { message ≤500 } → { reply, profile_used }; GET /ai/chat/history → { messages: [{ role, content, created_at }] }
+// GET /products/compare?ids=1,2 → { products: [{..., safety, safety_note}], ingredients: { common, only_first, only_second } }
+// GET /recommendations → { recommendations: [{ case, advice, products: [{ id, brand, name, price, shop_url }] }] }
+export const getChatHistory = (userId) => request(`/ai/chat/history${q({ user_id: userId })}`);
+export const sendChatMessage = (userId, message) => request(`/ai/chat${q({ user_id: userId })}`, { method: 'POST', body: { message } });
+export const clearChat = (userId) => request(`/ai/chat/history${q({ user_id: userId })}`, { method: 'DELETE' });
+export const compareProducts = (userId, ids) => request(`/products/compare${q({ ids: ids.join(','), user_id: userId })}`);
+export const getRecommendations = (userId) => request(`/recommendations${q({ user_id: userId })}`);
