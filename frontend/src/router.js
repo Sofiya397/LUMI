@@ -1,5 +1,6 @@
 // Простий роутер на хешах: #welcome, #register, #login ...
 // Нова сторінка = новий рядок у ROUTES.
+import { getSession } from './api/auth.js';
 import { renderWelcome } from './pages/welcome.js';
 import { renderRegister } from './pages/register.js';
 import { renderLogin } from './pages/login.js';
@@ -52,6 +53,10 @@ const ROUTES = {
 // при відкритті застосунку — стартова сторінка (#1)
 const DEFAULT_ROUTE = 'welcome';
 
+// Адміністратор не користується застосунком як звичайний користувач (#287):
+// з будь-якої сторінки, крім цих, його перекидає в кабінет адміністратора.
+const ADMIN_ROUTES = ['admin', 'privacy-policy'];
+
 export function navigate(name) {
   location.hash = name;
 }
@@ -60,6 +65,10 @@ export function startRouter(root) {
   const render = () => {
     // #scan?id=5 → сторінка scan, параметри читає сама сторінка (hashParams у components/ui.js)
     const name = location.hash.slice(1).split('?')[0];
+    if (getSession()?.role === 'admin' && !ADMIN_ROUTES.includes(name)) {
+      location.replace('#admin');
+      return;
+    }
     const page = ROUTES[name] || ROUTES[DEFAULT_ROUTE];
     page(root);
     mountChatFab(ROUTES[name] ? name : DEFAULT_ROUTE);
