@@ -78,6 +78,37 @@ def test_today_routine_check_and_streak(client, user):
     assert client.post(f"/main/routine/check?user_id={uid}", json={"step_id": "dance", "done": True}).status_code == 404
 
 
+def test_today_routine_uses_ai_routine_from_favourites(client, user):
+    """#472: у чек-лист підставляються засоби з рутини LUMI AI, slot-id не змінюються."""
+    from database import get_connection
+    uid = user["id"]
+    client.post(f"/sendAnswers?user_id={uid}", json=ANSWERS)
+    conn = get_connection()
+    try:
+        p1, p2 = [r["id"] for r in conn.execute("SELECT id FROM products ORDER BY id LIMIT 2")]
+        conn.execute("DELETE FROM routine_steps WHERE user_id = ?", (uid,))
+        conn.execute("INSERT INTO routine_steps (user_id, period, step_order, product_id, step, tip) "
+                     "VALUES (?, 'morning', 1, ?, 'SPF', '')", (uid, p1))
+        conn.execute("INSERT INTO routine_steps (user_id, period, step_order, product_id, step, tip) "
+                     "VALUES (?, 'evening', 1, ?, 'Маска', '')", (uid, p2))
+        conn.execute("INSERT INTO routine_steps (user_id, period, step_order, product_id, step, tip) "
+                     "VALUES (?, 'evening', 2, ?, 'SPF', '')", (uid, p1))
+        conn.commit()
+    finally:
+        conn.close()
+
+    data = client.get(f"/main/routine/today?user_id={uid}").json()
+    by_id = {s["step_id"]: s for s in data["steps"]}
+    assert data["from_favourites"] is True
+    assert by_id["morning_spf"]["product_id"] == p1          # SPF став конкретним засобом
+    evening = [s for s in data["steps"] if s["time"] == "evening" and s.get("product_id") == p2]
+    assert any(s["time"] == "evening" and s.get("product_id") == p1 for s in data["steps"])  # той самий засіб і ввечері
+    assert len(evening) == 1                                  # засіб у вечірньому чек-листі (у слоті або окремо)
+    r = client.post(f"/main/routine/check?user_id={uid}", json={"step_id": evening[0]["step_id"], "done": True})
+    assert r.status_code == 200 and r.json()["done_count"] == 1
+    assert client.get(f"/progress/routine?user_id={uid}&period=7").status_code == 200
+
+
 # ---------- #229 #232 Share Profile ----------
 def test_posts_create_feed_delete(client, user):
     uid = user["id"]

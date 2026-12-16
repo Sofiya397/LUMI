@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from common import get_user_or_404
 from database import get_connection
-from routine import build_routine_steps
+from routine import user_routine_steps
 from skin_profile import get_skin_profile
 
 router = APIRouter(prefix="/progress", tags=["Progress"])
@@ -33,7 +33,7 @@ def routine_start(conn, user_id: int) -> date:
 def routine_adherence(conn, user_id: int, start: date, end: date) -> dict:
     """Відсотки виконання за [start, end]; спільне для Progress (#221) і Reports (#259)."""
     start = max(start, routine_start(conn, user_id))
-    steps = build_routine_steps(get_skin_profile(user_id))
+    steps = user_routine_steps(conn, user_id)
     step_ids = {s["step_id"] for s in steps}
     days = max((end - start).days + 1, 0)
 

@@ -32,7 +32,7 @@ export function renderRoutine(root) {
         </div>
         <div class="bar" aria-hidden="true"><i id="today-bar" style="width:0%"></i></div>
         <div class="cards two" id="today">${skeletonRows(4)}</div>
-        <p class="hint">Відмітки скидаються о 00:00. Кроки підібрані за твоїм тестом шкіри.</p>
+        <p class="hint" id="today-hint">Відмітки скидаються о 00:00. Кроки підібрані за твоїм тестом шкіри.</p>
       </section>
 
       <section class="glass card" aria-labelledby="ai-title">
@@ -55,6 +55,9 @@ function paintToday(root, data) {
   const pct = data.total ? Math.round((data.done_count * 100) / data.total) : 0;
   root.querySelector('#today-pct').textContent = `${data.done_count} з ${data.total} · ${pct}%`;
   root.querySelector('#today-bar').style.width = `${pct}%`;
+  root.querySelector('#today-hint').textContent = data.from_favourites
+    ? 'Відмітки скидаються о 00:00. Кроки — за твоїм тестом шкіри, засоби — з твоєї рутини LUMI AI з улюблених.'
+    : 'Відмітки скидаються о 00:00. Кроки підібрані за твоїм тестом шкіри. Додай улюблені засоби — і LUMI AI підставить їх у кроки.';
   root.querySelector('#today').innerHTML = PERIODS.map(([period, ic, title]) => {
     const steps = data.steps.filter((s) => s.time === period);
     return `
